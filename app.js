@@ -1038,6 +1038,14 @@ let currentPage = 'chat';
 
 function switchPage(pageName) {
   if (currentPage === pageName) return;
+  // v35.2：一起听迷你条只在聊天页显示
+  try {
+    const _tm = document.getElementById('togetherMini');
+    if (_tm) {
+      if (pageName === 'chat' && togetherMiniOn && togetherSession) _tm.style.display = 'flex';
+      else if (pageName !== 'chat') _tm.style.display = 'none';
+    }
+  } catch (e) {}
   // v35.1：离开朋友圈就退出多选，别留个条子在屏幕上
   if (pageName !== 'moments' && typeof momentSelMode !== 'undefined' && momentSelMode) {
     momentSelMode = false;
@@ -2614,7 +2622,8 @@ function getConversations() {
       lastTime: lastMsg ? lastMsg.time : contact.createdAt,
       unread: appData.unreadMap[key] || 0,
       lastMsg: lastMsg || null,
-      pinned: !!appData.pinnedConversations[key]
+      pinned: !!appData.pinnedConversations[key],
+      archived: !!(appData.archivedConversations && appData.archivedConversations[key])
     };
     conv.preview = formatConvPreview(conv, lastMsg);
     conversations.push(conv);
@@ -2637,7 +2646,8 @@ function getConversations() {
       lastTime: lastMsg ? lastMsg.time : group.createdAt,
       unread: appData.unreadMap[key] || 0,
       lastMsg: lastMsg || null,
-      pinned: !!appData.pinnedConversations[key]
+      pinned: !!appData.pinnedConversations[key],
+      archived: !!(appData.archivedConversations && appData.archivedConversations[key])
     };
     conv.preview = formatConvPreview(conv, lastMsg);
     conversations.push(conv);
@@ -2665,6 +2675,9 @@ function formatLastMsg(msg) {
     const short = (msg.content || '通话').length > 14 ? (msg.content || '').substring(0, 14) + '…' : msg.content;
     return `[通话] ${short}`;
   }
+  if (msg.type === 'weather') return '[天气] ' + ((msg.weather && msg.weather.city) || '');
+  if (msg.type === 'together_invite') return '[一起听]';
+  if (msg.type === 'together_summary') return '[一起听] 结束了';
   if (msg.content && msg.content.length > 20) {
     return msg.content.substring(0, 20) + '...';
   }
@@ -2694,6 +2707,8 @@ function renderConversations() {
   
   // 会话搜索：同时匹配名称与历史消息内容
   let filtered = conversations;
+  const archivedAll = conversations.filter(c => c.archived);
+  filtered = window.showArchivedConvs ? filtered.filter(c => c.archived) : filtered.filter(c => !c.archived);
   if (searchTerm) {
     filtered = conversations.filter(c => {
       if (c.name.toLowerCase().includes(searchTerm)) return true;
@@ -2708,6 +2723,7 @@ function renderConversations() {
         <i class="fas fa-comment-slash"></i>
         <p>${searchTerm ? '没有匹配的会话' : '暂无会话'}</p>
       </div>
+      ${archivedAll.length > 0 ? `<div class="conv-archive-toggle" onclick="toggleShowArchived()">${window.showArchivedConvs ? '返回全部会话' : ('已归档会话（' + archivedAll.length + '）')}</div>` : ''}
     `;
     return;
   }
@@ -2734,6 +2750,9 @@ function renderConversations() {
       </div>
     </div>
   `).join('');
+  if (archivedAll.length > 0) {
+    list.insertAdjacentHTML('beforeend', `<div class="conv-archive-toggle" onclick="toggleShowArchived()">${window.showArchivedConvs ? '返回全部会话' : ('已归档会话（' + archivedAll.length + '）')}</div>`);
+  }
 }
 
 // 会话操作菜单（置顶/取消置顶）
@@ -2757,6 +2776,9 @@ function openConvMenu(event, key) {
     </div>` : ''}
     <div class="conv-menu-item" onclick="toggleConvDnd('${key}')">
       <i class="fas fa-bell-slash"></i> ${isConvDnd(key) ? '取消免打扰' : '消息免打扰'}
+    </div>
+    <div class="conv-menu-item" onclick="toggleConvArchive('${key}')">
+      <i class="fas fa-box-archive"></i> ${(appData.archivedConversations && appData.archivedConversations[key]) ? '取消归档' : '归档该会话'}
     </div>
     <div class="conv-menu-item" onclick="clearConvHistoryByKey('${key}')">
       <i class="fas fa-eraser"></i> 清空聊天记录
@@ -2888,6 +2910,7 @@ function selectConversation(id, type) {
 
   // 切换会话：应用该会话的独立聊天背景
   applyChatBg();
+  refreshPeerStatus();
   // 刷新词条库显示（独立词库按会话切换）
   renderWordCategories();
   renderWordList();
@@ -3288,6 +3311,9 @@ function renderMessageBubble(msg, idx) {
   }
   if (msg.type === 'moments_share') {
     return renderMomentsShareBubble(msg);
+  }
+  if (msg.type === 'weather') {
+    return renderWeatherBubble(msg);
   }
   if (msg.type === 'together_invite') {
     return renderTogetherInviteBubble(msg);
@@ -4059,6 +4085,21 @@ function scheduleReply() {
       markMyMsgRead(targetType, targetId, 'read-reply');
     }
     generateReply(targetType, targetId, replyCountMin, replyCountMax, wordsPerMessage);
+    // v36.0：作息口吻
+    if (appData.settings.timeTone) {
+      const _h = new Date().getHours();
+      let _line = '';
+      if (_h >= 23 || _h < 5) _line = randomPick(['这么晚还没睡，快去睡', '夜里凉，早点休息', '熬夜可不行']);
+      else if (_h < 9) _line = randomPick(['早啊', '刚醒，早', '早上好']);
+      else if (_h >= 12 && _h < 14) _line = randomPick(['吃了吗', '中午记得吃饭']);
+      else if (_h >= 21 && _h < 23) _line = randomPick(['早点洗洗睡吧', '今天累不累']);
+      if (_line) {
+        setTimeout(function () {
+          addMessageTo(targetType, targetId, { type: 'text', sender: targetId, time: Date.now(), content: _line });
+          if (isViewingChat(targetType, targetId)) renderChatMessages();
+        }, 900);
+      }
+    }
     if (isViewingChat(targetType, targetId)) renderChatMessages();
   }, delay);
 }
@@ -6027,7 +6068,14 @@ const SETTINGS_HUB_ITEMS = [
   { action: 'surveyEditor', icon: 'fa-pen-to-square', title: '问卷编辑器' },
   { action: 'mySurveyLib', icon: 'fa-folder-open', title: '我的问卷库' },
   { action: 'quickSurvey', icon: 'fa-paper-plane', title: '发问卷给Ta' },
-  { action: 'selfCheck', icon: 'fa-stethoscope', title: '自检' }
+  { action: 'selfCheck', icon: 'fa-stethoscope', title: '自检' },
+  { action: 'globalSearch', icon: 'fa-magnifying-glass', title: '全局搜索' },
+  { action: 'funMenu', icon: 'fa-dice', title: '小互动' },
+  { action: 'weather', icon: 'fa-cloud-sun', title: '天气卡片' },
+  { action: 'exportChat', icon: 'fa-image', title: '导出聊天长图' },
+  { action: 'anniversary', icon: 'fa-calendar-days', title: '纪念日' },
+  { action: 'timeTone', icon: 'fa-moon', title: '作息口吻' },
+  { action: 'autoBackup', icon: 'fa-cloud-arrow-up', title: '自动备份' }
 ];
 
 function openChatSettingsHub() {
@@ -6054,6 +6102,13 @@ function openChatSettingsHub() {
         if (it.action === 'mySurveyLib') { openMySurveyPicker(); return; }
         if (it.action === 'quickSurvey') { openSurveyQuickMenu(); return; }
         if (it.action === 'selfCheck') { setTimeout(runSelfCheck, 120); return; }
+        if (it.action === 'globalSearch') { openGlobalSearch(); return; }
+        if (it.action === 'funMenu') { openFunMenu(); return; }
+        if (it.action === 'weather') { openWeatherCard(); return; }
+        if (it.action === 'exportChat') { exportChatLongImage(); return; }
+        if (it.action === 'anniversary') { openAnniversaryModal(); return; }
+        if (it.action === 'timeTone') { toggleTimeTone(); return; }
+        if (it.action === 'autoBackup') { openAutoBackupModal(); return; }
         return;
       }
       jumpToSettingsPanel(it.id);
@@ -7001,6 +7056,7 @@ document.getElementById('continueBtn').addEventListener('click', triggerContinue
 // 问卷快捷入口
 document.getElementById('surveyBtn').addEventListener('click', openSurveyQuickMenu);
 document.getElementById('togetherBtn').addEventListener('click', function () { openTogetherPicker(); });
+document.getElementById('funBtn').addEventListener('click', function () { openFunMenu(); });
 
 document.getElementById('emojiBtn').addEventListener('click', () => {
   const panel = document.getElementById('emojiPanel');
@@ -9348,6 +9404,9 @@ function msgNotifyPreview(msg) {
   if (msg.type === 'call') return '[通话]';
   if (msg.type === 'poke') return msg.content || '[戳一戳]';
   if (msg.type === 'moments_share') return '[朋友圈动态]';
+  if (msg.type === 'weather') return '[天气]';
+  if (msg.type === 'together_invite') return '[一起听]';
+  if (msg.type === 'together_summary') return '[一起听] 结束了';
   return msg.content || '';
 }
 
@@ -10467,6 +10526,14 @@ function renderMomentsFeed() {
   let list = [...appData.moments].sort((a, b) => b.time - a.time);
   if (momentsFilter === 'mine') list = list.filter(m => m.authorId === getSelfId());
   else if (momentsFilter) list = list.filter(m => m.authorId === momentsFilter);
+  const _mq = (window.momentsSearch || '').trim().toLowerCase();
+  if (_mq) {
+    list = list.filter(function (m) {
+      const au = isSelf(m.authorId) ? getSelfName() : ((appData.contacts.find(c => c.id === m.authorId) || {}).name || '');
+      const ct = (m.comments || []).map(function (c) { return c.text || ''; }).join(' ');
+      return ((m.text || '') + ' ' + au + ' ' + ct).toLowerCase().indexOf(_mq) >= 0;
+    });
+  }
 
   if (list.length === 0) {
     feed.innerHTML = '<div class="moment-empty"><i class="fas fa-camera-retro"></i>还没有朋友圈动态<br><span style="font-size:12px;">发布一条动态试试吧</span></div>';
@@ -10807,8 +10874,12 @@ function openMomentDetail(id) {
   const m = getMomentById(id);
   if (!m) return;
   const viewers = m.viewers;
+  const likers = (m.likes || []).map(function (uid) { return uid === getSelfId() ? getSelfName() : ((appData.contacts.find(c => c.id === uid) || {}).name || '有人'); });
   const body = `
+    <div class="moment-detail">
     ${renderMomentCard(m, true)}
+    <div class="panel-section-title">赞过的人（${likers.length}）</div>
+    ${likers.length ? `<div class="moment-likers">${likers.map(n => `<span class="moment-liker">${escapeHtml(n)}</span>`).join('')}</div>` : '<div class="empty-mini">还没有人点赞</div>'}
     <div class="panel-section-title">访客浏览记录（${viewers.length}）</div>
     ${viewers.length === 0 ? '<div class="empty-mini">暂无访客记录</div>' : viewers.map(v => `
       <div class="rp-record-row" style="margin:6px 0;">
@@ -10816,6 +10887,7 @@ function openMomentDetail(id) {
         <span style="font-size:11px;color:var(--text-tertiary);">${formatFullTime(v.time)}</span>
       </div>
     `).join('')}
+    </div>
   `;
   const footer = `<button class="btn btn-secondary" onclick="closeModal(currentModalId)">关闭</button>`;
   window.currentModalId = showModal('动态详情', body, footer, { wide: true });
@@ -12457,6 +12529,7 @@ function showUndoBar(text, onUndo) {
 var togetherSession = null;
 var togetherTickTimer = null;
 var togetherSwitchTimer = null;
+var togetherMiniOn = false;
 
 function tgKey(chatType, chatId) { return (chatType === 'group' ? 'group_' : 'contact_') + chatId; }
 function tgFindMsg(chatType, chatId, time) {
@@ -12609,6 +12682,8 @@ function updateTogetherHero() {
 function setTgPlayIcon(playing) {
   const btn = document.getElementById('tgPlayBtn');
   if (btn) btn.innerHTML = '<i class="fas fa-' + (playing ? 'pause' : 'play') + '"></i>';
+  const mi = document.getElementById('tgMiniIcon');
+  if (mi) mi.className = 'fas fa-' + (playing ? 'pause' : 'play');
 }
 function openTogetherPanel() {
   const panel = document.getElementById('togetherPanel');
@@ -12618,6 +12693,8 @@ function openTogetherPanel() {
   const peer = appData.contacts.find(function (x) { return x.id === togetherSession.chatId; });
   const note = document.getElementById('tgNote');
   if (note) note.textContent = (peer ? peer.name : 'TA') + ' 在另一边听着';
+  const mini = document.getElementById('togetherMini');
+  if (mini) mini.style.display = 'none';
   if (mask) mask.style.display = 'block';
   panel.style.transform = 'translate(-50%,0)';
   window.__togetherOpenAt = Date.now();
@@ -12630,12 +12707,42 @@ function openTogetherPanel() {
 function closeTogetherPanel() {
   const panel = document.getElementById('togetherPanel');
   const mask = document.getElementById('togetherMask');
+  const mini = document.getElementById('togetherMini');
+  togetherMiniOn = false;
+  if (mini) mini.style.display = 'none';
   if (panel) panel.style.transform = 'translate(-50%,110%)';
   if (mask) setTimeout(function () { mask.style.display = 'none'; }, 300);
   if (togetherTickTimer) { clearInterval(togetherTickTimer); togetherTickTimer = null; }
   const au = document.getElementById('togetherAudio');
   if (au && !au.paused) au.pause();
   setTgPlayIcon(false);
+}
+// v35.2：收起面板，改成一条小条，聊天不受影响；音乐不断
+function minimizeTogether() {
+  const panel = document.getElementById('togetherPanel');
+  const mask = document.getElementById('togetherMask');
+  const mini = document.getElementById('togetherMini');
+  if (panel) panel.style.transform = 'translate(-50%,110%)';
+  if (mask) mask.style.display = 'none';
+  togetherMiniOn = true;
+  if (mini) {
+    if (togetherSession) {
+      const t = document.getElementById('tgMiniTitle');
+      if (t) t.textContent = togetherSession.songName || '一起听';
+      mini.style.display = 'flex';
+    } else mini.style.display = 'none';
+  }
+}
+function expandTogether() {
+  if (!togetherSession) return;
+  togetherMiniOn = false;
+  const panel = document.getElementById('togetherPanel');
+  const mask = document.getElementById('togetherMask');
+  const mini = document.getElementById('togetherMini');
+  if (mini) mini.style.display = 'none';
+  if (mask) mask.style.display = 'block';
+  if (panel) panel.style.transform = 'translate(-50%,0)';
+  window.__togetherOpenAt = Date.now();
 }
 function reopenTogether(time) {
   const msg = tgFindMsg(appData.currentChatType, appData.currentChatId, time);
@@ -12666,6 +12773,8 @@ function togetherTick() {
   if (dur) dur.textContent = d ? fmtTime(d) : '--:--';
   if (seek) seek.value = d ? Math.round((au.currentTime / d) * 1000) : 0;
   setTgPlayIcon(!au.paused);
+  const mt = document.getElementById('tgMiniTitle');
+  if (mt && togetherSession) mt.textContent = togetherSession.songName || '一起听';
 }
 function togetherSwitchAsk() { openTogetherPicker('switch'); }
 function requestTogetherSwitch(songId) {
@@ -12797,6 +12906,354 @@ function renderTogetherSummaryBubble(msg) {
 setTimeout(function () { try { maybePeerTogetherInvite(); } catch (e) {} }, 12000);
 setInterval(function () { try { maybePeerTogetherInvite(); } catch (e) {} }, 20 * 60 * 1000);
 
+
+// ==================== v36.0：一口气补完 ====================
+var showArchivedConvs = false;
+window.momentsSearch = '';
+
+// ---- ③ 归档 ----
+function toggleShowArchived() {
+  window.showArchivedConvs = !window.showArchivedConvs;
+  renderConversations();
+}
+function toggleConvArchive(key) {
+  if (!appData.archivedConversations) appData.archivedConversations = {};
+  if (appData.archivedConversations[key]) {
+    delete appData.archivedConversations[key];
+    showToast('已取消归档');
+  } else {
+    appData.archivedConversations[key] = true;
+    showToast('已归档，列表底部能看到');
+  }
+  saveData();
+  closeConvMenu();
+  renderConversations();
+}
+
+// ---- ⑮ 朋友圈搜索 ----
+function setMomentsSearch(v) {
+  window.momentsSearch = v;
+  renderMomentsFeed();
+}
+
+// ---- ⑤ 角色状态行 ----
+function refreshPeerStatus() {
+  const bar = document.getElementById('peerStatusBar');
+  if (!bar) return;
+  if (!appData.currentChatId || appData.currentChatType === 'group') { bar.style.display = 'none'; return; }
+  const c = appData.contacts.find(function (x) { return x.id === appData.currentChatId; });
+  if (!c) { bar.style.display = 'none'; return; }
+  const words = (appData.statusWords && appData.statusWords.length) ? appData.statusWords : ['在线', '忙碌', '离开'];
+  const word = words[Math.floor(Math.random() * words.length)];
+  const h = new Date().getHours();
+  let acts = ['正在发呆', '刚放下手机', '在忙别的事', '摸鱼中', '在听歌', '在看窗外'];
+  if (h >= 23 || h < 6) acts = ['准备睡了', '已经躺下了', '刷手机还没睡'];
+  else if (h < 9) acts = ['刚醒', '赖床中', '洗漱中'];
+  else if (h >= 12 && h < 14) acts = ['在吃午饭', '午休中'];
+  else if (h >= 18 && h < 21) acts = ['在吃饭', '刚下班'];
+  const act = acts[Math.floor(Math.random() * acts.length)];
+  bar.innerHTML = '<span class="ps-dot"></span>' + escapeHtml(word) + ' · ' + escapeHtml(act);
+  bar.style.display = 'flex';
+}
+setInterval(function () { try { refreshPeerStatus(); } catch (e) {} }, 600000);
+
+// ---- ⑭ 小互动 ----
+function openFunMenu() {
+  if (!appData.currentChatId) { showToast('先选一个会话'); return; }
+  const body = `<div class="fun-grid">
+    <button class="fun-item" onclick="closeModal(window.currentModalId);funDice()"><i class="fas fa-dice"></i><span>掷骰子</span></button>
+    <button class="fun-item" onclick="closeModal(window.currentModalId);funRps()"><i class="fas fa-hand-scissors"></i><span>猜拳</span></button>
+    <button class="fun-item" onclick="closeModal(window.currentModalId);funCoin()"><i class="fas fa-coins"></i><span>抛硬币</span></button>
+    <button class="fun-item" onclick="closeModal(window.currentModalId);openWeatherCard()"><i class="fas fa-cloud-sun"></i><span>天气卡片</span></button>
+  </div>`;
+  window.currentModalId = showModal('小互动', body, `<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">取消</button>`);
+}
+function funDice() { addMessage({ type: 'text', sender: getSelfId(), time: Date.now(), content: '🎲 掷出了 ' + randomInt(1, 6) + ' 点' }); }
+function funRps() { addMessage({ type: 'text', sender: getSelfId(), time: Date.now(), content: '猜拳：' + randomPick(['✊ 石头', '✌️ 剪刀', '🖐 布']) }); }
+function funCoin() { addMessage({ type: 'text', sender: getSelfId(), time: Date.now(), content: '🪙 ' + randomPick(['正面', '反面']) }); }
+
+// ---- ⑯ 天气卡片 ----
+var WEATHER_CODE = { 0: ['晴', '☀️'], 1: ['多云', '⛅'], 2: ['多云', '⛅'], 3: ['阴', '☁️'], 45: ['有雾', '🌫'], 48: ['雾凇', '🌫'], 51: ['小雨', '🌦'], 53: ['小雨', '🌦'], 55: ['雨', '🌧'], 61: ['小雨', '🌧'], 63: ['中雨', '🌧'], 65: ['大雨', '🌧'], 66: ['冻雨', '🌧'], 67: ['冻雨', '🌧'], 71: ['小雪', '🌨'], 73: ['中雪', '🌨'], 75: ['大雪', '❄️'], 77: ['雪', '🌨'], 80: ['阵雨', '🌦'], 81: ['阵雨', '🌧'], 82: ['强阵雨', '⛈'], 85: ['阵雪', '🌨'], 86: ['强阵雪', '❄️'], 95: ['雷雨', '⛈'], 96: ['雷雨冰雹', '⛈'], 99: ['雷雨冰雹', '⛈'] };
+function openWeatherCard() {
+  if (!appData.currentChatId) { showToast('先选一个会话'); return; }
+  const city = appData.settings.weatherCity || '';
+  const body = `<div class="form-group"><label>城市</label><input class="input" id="weatherCityInput" placeholder="例如：北京" value="${escapeAttr(city)}"></div><div class="setting-desc">会往当前会话发一张天气卡片</div>`;
+  const footer = `<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">取消</button><button class="btn btn-primary" onclick="fetchWeatherAndSend()">查天气并发送</button>`;
+  window.currentModalId = showModal('天气卡片', body, footer);
+}
+function fetchWeatherAndSend() {
+  const el = document.getElementById('weatherCityInput');
+  const city = (el && el.value || '').trim();
+  if (!city) { showToast('输入城市'); return; }
+  appData.settings.weatherCity = city;
+  showToast('正在查天气…');
+  fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=zh&format=json&name=' + encodeURIComponent(city))
+    .then(function (r) { return r.json(); })
+    .then(function (g) {
+      if (!g.results || !g.results.length) { showToast('没找到这个城市'); return; }
+      const loc = g.results[0];
+      return fetch('https://api.open-meteo.com/v1/forecast?latitude=' + loc.latitude + '&longitude=' + loc.longitude + '&current=temperature_2m,weather_code&timezone=auto')
+        .then(function (r) { return r.json(); })
+        .then(function (w) {
+          const cur = w.current || {};
+          const m = WEATHER_CODE[cur.weather_code] || ['天气', '🌤'];
+          if (window.currentModalId) closeModal(window.currentModalId);
+          addMessage({ type: 'weather', sender: getSelfId(), time: Date.now(), weather: { city: loc.name || city, temp: Math.round(cur.temperature_2m), code: cur.weather_code, desc: m[0], icon: m[1] } });
+        });
+    })
+    .catch(function () { showToast('网络不通，查不到天气'); });
+}
+function renderWeatherBubble(msg) {
+  const w = msg.weather || {};
+  return '<div class="bubble weather-bubble"><div class="wb-top"><span class="wb-icon">' + (w.icon || '🌤') + '</span><div style="flex:1;"><div class="wb-city">' + escapeHtml(w.city || '') + '</div><div class="wb-desc">' + escapeHtml(w.desc || '') + '</div></div><div class="wb-temp">' + (w.temp !== undefined ? w.temp + '°' : '') + '</div></div></div>';
+}
+
+// ---- ⑫ 纪念日 ----
+function daysUntilAnniv(dateStr) {
+  const d = new Date(dateStr + 'T00:00:00');
+  if (isNaN(d.getTime())) return 9999;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let next = new Date(today.getFullYear(), d.getMonth(), d.getDate());
+  if (next < today) next = new Date(today.getFullYear() + 1, d.getMonth(), d.getDate());
+  return Math.round((next - today) / 86400000);
+}
+function openAnniversaryModal() {
+  if (!Array.isArray(appData.settings.anniversaries)) appData.settings.anniversaries = [];
+  const list = appData.settings.anniversaries.map(function (a, i) {
+    const left = daysUntilAnniv(a.date);
+    return '<div class="anniv-row"><div><div class="anniv-name">' + escapeHtml(a.name) + '</div><div class="anniv-date">' + escapeHtml(a.date) + ' · ' + (left === 0 ? '就是今天' : ('还有 ' + left + ' 天')) + '</div></div><i class="fas fa-trash anniv-del" onclick="delAnniversary(' + i + ')"></i></div>';
+  }).join('') || '<div class="empty-mini">还没有纪念日</div>';
+  const body = '<div>' + list + '</div><div class="form-group" style="margin-top:14px;"><label>添加纪念日</label><input class="input" id="annivName" placeholder="名称，例如 在一起" style="margin-bottom:6px;"><input type="date" class="input" id="annivDate"></div>';
+  window.currentModalId = showModal('纪念日', body, '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button><button class="btn btn-primary" onclick="addAnniversary()">添加</button>');
+}
+function addAnniversary() {
+  const n = (document.getElementById('annivName').value || '').trim();
+  const d = document.getElementById('annivDate').value;
+  if (!n || !d) { showToast('名称和日期都要填'); return; }
+  appData.settings.anniversaries.push({ name: n, date: d });
+  saveData();
+  openAnniversaryModal();
+  showToast('已添加');
+}
+function delAnniversary(i) {
+  appData.settings.anniversaries.splice(i, 1);
+  saveData();
+  openAnniversaryModal();
+}
+function checkAnniversaries() {
+  const arr = appData.settings.anniversaries;
+  if (!Array.isArray(arr) || !arr.length) return;
+  const now = new Date();
+  const md = (now.getMonth() + 1) + '-' + now.getDate();
+  const year = now.getFullYear();
+  arr.forEach(function (a) {
+    const d = new Date(a.date + 'T00:00:00');
+    if (isNaN(d.getTime())) return;
+    if (((d.getMonth() + 1) + '-' + d.getDate()) !== md) return;
+    if (appData.settings.annivRemindedYear === year) return;
+    appData.settings.annivRemindedYear = year;
+    saveData();
+    const c = (appData.contacts || [])[0];
+    if (!c) return;
+    addMessageTo('contact', c.id, { type: 'text', sender: c.id, time: Date.now(), content: '今天是「' + a.name + '」的纪念日。' });
+  });
+}
+
+// ---- ⑬ 作息口吻 ----
+function toggleTimeTone() {
+  appData.settings.timeTone = !appData.settings.timeTone;
+  saveData();
+  showToast(appData.settings.timeTone ? '作息口吻：开' : '作息口吻：关');
+}
+
+// ---- ⑥ 自动备份 ----
+function backupTodayStr() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function doAutoBackup(manual) {
+  const date = backupTodayStr();
+  let raw = '';
+  try { raw = JSON.stringify(appData); } catch (e) { showToast('备份失败'); return; }
+  if (raw.length > 8 * 1024 * 1024) { showToast('数据太大（超过 8MB），这次没备份'); return; }
+  idbSet('bak_' + date, raw);
+  if (!Array.isArray(appData.settings.backupDates)) appData.settings.backupDates = [];
+  if (appData.settings.backupDates.indexOf(date) < 0) appData.settings.backupDates.unshift(date);
+  appData.settings.backupDates = appData.settings.backupDates.slice(0, 7);
+  appData.settings.lastAutoBackup = date;
+  saveData();
+  if (manual) showToast('已备份 ' + date);
+}
+function autoBackupTick() {
+  if (!appData.settings.autoBackup) return;
+  if (appData.settings.lastAutoBackup === backupTodayStr()) return;
+  doAutoBackup(false);
+}
+function openAutoBackupModal() {
+  const dates = appData.settings.backupDates || [];
+  const rows = dates.length ? dates.map(function (d) {
+    return '<div class="anniv-row"><div><div class="anniv-name">' + d + '</div></div><button class="tg-mini" onclick="restoreBackup(\'' + d + '\')">恢复</button></div>';
+  }).join('') : '<div class="empty-mini">还没有备份</div>';
+  const body = '<div class="setting-desc">每天第一次打开时自动备份一份，最多留 7 份，存在本机的大容量存储里。</div>' +
+    '<div class="anniv-row" style="margin-top:10px;"><div>自动备份</div><button class="tg-mini ' + (appData.settings.autoBackup ? 'primary' : '') + '" onclick="toggleAutoBackup()">' + (appData.settings.autoBackup ? '开着' : '关着') + '</button></div>' +
+    '<div style="margin-top:10px;">' + rows + '</div>';
+  window.currentModalId = showModal('自动备份', body, '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button><button class="btn btn-primary" onclick="manualBackup()">立即备份</button>');
+}
+function toggleAutoBackup() {
+  appData.settings.autoBackup = !appData.settings.autoBackup;
+  saveData();
+  if (window.currentModalId) closeModal(window.currentModalId);
+  openAutoBackupModal();
+}
+function manualBackup() {
+  doAutoBackup(true);
+  if (window.currentModalId) closeModal(window.currentModalId);
+  openAutoBackupModal();
+}
+function restoreBackup(date) {
+  if (!confirm('用 ' + date + ' 的备份覆盖现在的数据？现在的数据会没。')) return;
+  idbGet('bak_' + date).then(function (raw) {
+    if (!raw) { showToast('读不到这份备份'); return; }
+    try {
+      const d = JSON.parse(raw);
+      Object.keys(d).forEach(function (k) { appData[k] = d[k]; });
+      try { flushSaveData(); } catch (e) {}
+      showToast('已恢复，正在刷新');
+      setTimeout(function () { location.reload(); }, 800);
+    } catch (e) { showToast('备份损坏'); }
+  });
+}
+
+// ---- ⑩ 导出聊天长图 ----
+function roundRectPath(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+function exportChatLongImage() {
+  const key = (appData.currentChatType === 'group' ? 'group_' : 'contact_') + appData.currentChatId;
+  const all = appData.chatRecords[key] || [];
+  if (!all.length) { showToast('当前会话没有消息'); return; }
+  const msgs = all.slice(-80);
+  const W = 720, PAD = 30, FS = 21, LH = 30;
+  const cv = document.createElement('canvas');
+  const ctx = cv.getContext('2d');
+  ctx.font = FS + 'px system-ui, -apple-system, sans-serif';
+  const maxTextW = W - PAD * 2 - 28;
+  const blocks = [];
+  let y = PAD + 92;
+  msgs.forEach(function (m) {
+    let text = '';
+    if (m.type === 'text') text = m.content || '';
+    else if (m.type === 'image') text = '[图片]';
+    else if (m.type === 'survey') text = '[问卷] ' + ((m.survey && m.survey.title) || '');
+    else if (m.type === 'weather') text = '[天气] ' + ((m.weather && m.weather.city) || '');
+    else if (m.type === 'together_invite') text = '[一起听] ' + ((m.tg && m.tg.songName) || '');
+    else if (m.type === 'together_summary') text = '[一起听] 听了 ' + ((m.tg && m.tg.count) || 1) + ' 首';
+    else text = '[' + (m.type || '消息') + ']';
+    const mine = isSelf(m.sender);
+    const name = mine ? getSelfName() : ((appData.contacts.find(function (c) { return c.id === m.sender; }) || {}).name || 'TA');
+    const lines = [];
+    String(text).split('\n').forEach(function (seg) {
+      let cur = '';
+      for (const ch of seg) {
+        if (ctx.measureText(cur + ch).width > maxTextW) { lines.push(cur); cur = ch; }
+        else cur += ch;
+      }
+      lines.push(cur);
+    });
+    if (!lines.length) lines.push('');
+    const bh = lines.length * LH + 18;
+    blocks.push({ name: name + '  ' + formatFullTime(m.time).slice(5, 16), lines: lines, mine: mine, bh: bh, y: y });
+    y += bh + 22;
+  });
+  cv.width = W;
+  cv.height = y + PAD;
+  const c2 = cv.getContext('2d');
+  c2.fillStyle = '#f3f4f6';
+  c2.fillRect(0, 0, cv.width, cv.height);
+  c2.fillStyle = '#111';
+  c2.font = 'bold 28px system-ui, sans-serif';
+  c2.fillText(getCurrentConvName() || '聊天记录', PAD, 54);
+  c2.fillStyle = '#888';
+  c2.font = '16px system-ui, sans-serif';
+  c2.fillText(new Date().toLocaleString(), PAD, 82);
+  blocks.forEach(function (b) {
+    c2.fillStyle = '#777';
+    c2.font = '15px system-ui, sans-serif';
+    if (b.mine) {
+      const w = c2.measureText(b.name).width;
+      c2.fillText(b.name, W - PAD - w, b.y - 6);
+    } else {
+      c2.fillText(b.name, PAD, b.y - 6);
+    }
+    c2.font = FS + 'px system-ui, sans-serif';
+    const bx = b.mine ? W - PAD - (maxTextW + 20) : PAD;
+    roundRectPath(c2, bx, b.y, maxTextW + 20, b.bh, 14);
+    c2.fillStyle = b.mine ? '#cfe4ff' : '#ffffff';
+    c2.fill();
+    c2.fillStyle = '#111';
+    b.lines.forEach(function (l, i) { c2.fillText(l, bx + 10, b.y + LH + i * LH - 4); });
+  });
+  const url = cv.toDataURL('image/png');
+  const body = '<div style="text-align:center;"><img src="' + url + '" style="max-width:100%;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.15);"><div class="setting-desc" style="margin-top:8px;">长按图片可以保存；最近 ' + msgs.length + ' 条消息</div></div>';
+  window.currentModalId = showModal('聊天长图', body, '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>');
+}
+
+// ---- ⑪ 全局搜索 ----
+function openGlobalSearch() {
+  const body = '<div class="search-box" style="margin:0 0 10px;"><i class="fas fa-search"></i><input type="text" id="globalSearchInput" placeholder="联系人 / 聊天 / 朋友圈 / 信件" oninput="runGlobalSearch(this.value)"></div><div id="globalSearchResults" class="gs-results"><div class="empty-mini">输入关键词开始找</div></div>';
+  window.currentModalId = showModal('全局搜索', body, '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>');
+  setTimeout(function () { const i = document.getElementById('globalSearchInput'); if (i) i.focus(); }, 120);
+}
+function gsOpenConv(key) {
+  if (window.currentModalId) closeModal(window.currentModalId);
+  const type = key.indexOf('group_') === 0 ? 'group' : 'contact';
+  const id = key.replace('group_', '').replace('contact_', '');
+  switchPage('chat');
+  selectConversation(id, type);
+}
+function runGlobalSearch(q) {
+  const box = document.getElementById('globalSearchResults');
+  if (!box) return;
+  q = (q || '').trim().toLowerCase();
+  if (!q) { box.innerHTML = '<div class="empty-mini">输入关键词开始找</div>'; return; }
+  let out = '';
+  const cs = (appData.contacts || []).filter(function (c) { return (c.name || '').toLowerCase().indexOf(q) >= 0; }).slice(0, 5);
+  if (cs.length) out += '<div class="gs-group">联系人</div>' + cs.map(function (c) {
+    return '<div class="gs-row" onclick="closeModal(window.currentModalId);switchPage(\'chat\');selectConversation(\'' + c.id + '\',\'contact\')">' + escapeHtml(c.name) + '</div>';
+  }).join('');
+  const mr = [];
+  Object.keys(appData.chatRecords || {}).forEach(function (k) {
+    if (mr.length >= 12) return;
+    (appData.chatRecords[k] || []).forEach(function (m) {
+      if (mr.length >= 12) return;
+      if (m.type === 'text' && (m.content || '').toLowerCase().indexOf(q) >= 0) mr.push({ m: m, key: k });
+    });
+  });
+  if (mr.length) out += '<div class="gs-group">聊天记录</div>' + mr.map(function (x) {
+    return '<div class="gs-row" onclick="gsOpenConv(\'' + x.key + '\')"><span class="gs-text">' + escapeHtml((x.m.content || '').slice(0, 36)) + '</span><span class="gs-time">' + formatFullTime(x.m.time).slice(5, 16) + '</span></div>';
+  }).join('');
+  const mos = (appData.moments || []).filter(function (m) { return (m.text || '').toLowerCase().indexOf(q) >= 0; }).slice(0, 8);
+  if (mos.length) out += '<div class="gs-group">朋友圈</div>' + mos.map(function (m) {
+    return '<div class="gs-row" onclick="closeModal(window.currentModalId);switchPage(\'moments\');openMomentDetail(\'' + m.id + '\')"><span class="gs-text">' + escapeHtml((m.text || '').slice(0, 36)) + '</span></div>';
+  }).join('');
+  const ls = (appData.letters || []).filter(function (l) { return ((l.title || '') + ' ' + (l.content || '')).toLowerCase().indexOf(q) >= 0; }).slice(0, 6);
+  if (ls.length) out += '<div class="gs-group">信件</div>' + ls.map(function (l) {
+    return '<div class="gs-row" onclick="closeModal(window.currentModalId);switchPage(\'letters\');openLetterDetail(\'' + l.id + '\')"><span class="gs-text">' + escapeHtml(l.title || '无标题') + '</span></div>';
+  }).join('');
+  box.innerHTML = out || '<div class="empty-mini">没找到相关内容</div>';
+}
+
+setTimeout(function () { try { autoBackupTick(); } catch (e) {} }, 6000);
+setTimeout(function () { try { checkAnniversaries(); } catch (e) {} }, 4000);
+setTimeout(function () { try { refreshPeerStatus(); } catch (e) {} }, 1500);
+
 function init() {
   loadData();
   initTheme();
@@ -12899,7 +13356,7 @@ setTimeout(function () {
 
 
 // ==================== 自检 / 诊断（v34.6） ====================
-const SELF_CHECK_VER = '35.1';
+const SELF_CHECK_VER = '36.0';
 const ERR_LOG_KEY = 'vislta_error_log';
 const ERR_LOG_MAX = 80;
 

@@ -8,8 +8,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Vislta</title>
 <link rel="stylesheet" href="https://fastly.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
-<link rel="stylesheet" href="style.css?v=35.1">
-<link rel="stylesheet" href="perf.css?v=35.1">
+<link rel="stylesheet" href="style.css?v=36.0">
+<link rel="stylesheet" href="perf.css?v=36.0">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#3a7bd5">
 <meta name="mobile-web-app-capable" content="yes">
@@ -80,6 +80,7 @@
             </div>
           </div>
         </div>
+        <div id="peerStatusBar" class="peer-status-bar" style="display:none;"></div>
         <div class="msg-search-bar" id="msgSearchBar" style="display:none;">
           <div class="search-box" style="margin:0;flex:1;">
             <i class="fas fa-search"></i>
@@ -111,6 +112,7 @@
             <div class="tool-btn" id="continueBtn" title="说话（触发对方回复，无需发消息）"><i class="fas fa-microphone"></i></div>
             <div class="tool-btn" id="surveyBtn" title="问卷"><i class="fas fa-clipboard-list"></i></div>
             <div class="tool-btn" id="togetherBtn" title="一起听"><i class="fas fa-headphones"></i></div>
+            <div class="tool-btn" id="funBtn" title="小互动"><i class="fas fa-dice"></i></div>
             <div class="tool-btn" id="redpacketBtn" title="发红包 / 转账"><i class="fas fa-gift"></i></div>
             <input type="file" id="imageUpload" accept="image/*" style="display:none;">
           </div>
@@ -184,6 +186,7 @@
             <button class="moments-mini-btn primary" onclick="openMomentsPublishModal()"><i class="fas fa-pen-nib"></i> 发布</button>
           </div>
         </div>
+        <div class="moments-search-wrap"><div class="search-box"><i class="fas fa-search"></i><input type="text" id="momentsSearchInput" placeholder="搜索朋友圈..." oninput="setMomentsSearch(this.value)"></div></div>
         <div class="moments-feed" id="momentsFeed"></div>
         <div style="height:30px;"></div>
       </div>
@@ -1433,9 +1436,9 @@
 </div>
 
 <!-- v35.1 一起听面板 -->
-<div id="togetherMask" onclick="closeTogetherPanel()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:9190;"></div>
+<div id="togetherMask" onclick="minimizeTogether()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.18);z-index:9190;"></div>
 <div id="togetherPanel" style="position:fixed;left:50%;bottom:0;transform:translate(-50%,110%);transition:transform .3s cubic-bezier(.2,.8,.2,1);width:min(480px,100vw);background:var(--bg-secondary,#fff);border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.3);z-index:9200;padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px;">
-  <div class="tg-head"><span><i class="fas fa-headphones"></i> 一起听</span><i class="fas fa-times" style="color:var(--text-tertiary);cursor:pointer;" onclick="closeTogetherPanel()"></i></div>
+  <div class="tg-head"><span><i class="fas fa-headphones"></i> 一起听</span><span style="display:flex;gap:14px;align-items:center;"><i class="fas fa-chevron-down" style="color:var(--text-tertiary);cursor:pointer;" onclick="minimizeTogether()"></i><i class="fas fa-times" style="color:var(--text-tertiary);cursor:pointer;" onclick="closeTogetherPanel()"></i></span></div>
   <div class="tg-people"><div id="tgMeAv"></div><div class="tg-link"><i class="fas fa-wave-square"></i></div><div id="tgPeerAv"></div></div>
   <div class="tg-hero">
     <div class="tg-cover big"><i class="fas fa-music"></i></div>
@@ -1457,6 +1460,12 @@
   </div>
   <div id="togetherAudioBox" style="display:none;"></div>
 </div>
-<script src="app.js?v=35.1"></script>
+<!-- v35.2 一起听迷你条 -->
+<div id="togetherMini" onclick="expandTogether()" style="display:none;position:fixed;left:50%;transform:translateX(-50%);top:calc(58px + env(safe-area-inset-top,0px));z-index:9150;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:rgba(32,32,36,.9);color:#fff;font-size:12px;box-shadow:0 6px 22px rgba(0,0,0,.28);max-width:86vw;cursor:pointer;">
+  <i class="fas fa-headphones" style="opacity:.85;"></i>
+  <span id="tgMiniTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52vw;">一起听</span>
+  <button onclick="event.stopPropagation();toggleTogetherPlay()" style="border:none;background:rgba(255,255,255,.18);color:#fff;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;"><i id="tgMiniIcon" class="fas fa-pause"></i></button>
+</div>
+<script src="app.js?v=36.0"></script>
 </body>
 </html>
