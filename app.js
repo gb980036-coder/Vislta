@@ -5037,10 +5037,23 @@ function seekMusic(v) {
   au.currentTime = (v / 1000) * au.duration;
 }
 
+function pauseTogetherForSoloMusic() {
+  const au = document.getElementById('togetherAudio');
+  if (au && !au.paused) { au.pause(); setTgPlayIcon(false); }
+  if (togetherSession) {
+    const note = document.getElementById('tgNote');
+    if (note) note.textContent = '自己在听歌，一起听先停了';
+  }
+}
+function stopSoloMusicForTogether() {
+  const au = document.getElementById('musicAudio');
+  if (au && !au.paused) { au.pause(); setMusicPlayIcon(false); }
+}
 function playMusic(id) {
   const box = document.getElementById('musicPlayerBox');
   if (!box || !id) return;
   appData.currentMusicId = id;
+  pauseTogetherForSoloMusic();
   updateMusicHero();
   box.innerHTML = '<audio id="musicAudio" preload="none" src="' + musicStreamUrl(id) + '"></audio>';
   const au = document.getElementById('musicAudio');
@@ -5099,6 +5112,7 @@ function toggleMusicPlay() {
   const au = document.getElementById('musicAudio');
   if (!au) { if (appData.currentMusicId) playMusic(appData.currentMusicId); return; }
   if (au.paused) {
+    pauseTogetherForSoloMusic();
     const pr = au.play();
     if (pr && pr.catch) pr.catch(function () {});
   } else {
@@ -12556,6 +12570,11 @@ function getTogetherPeer() {
 function openTogetherPicker(mode) {
   const switching = (mode === 'switch') && !!togetherSession;
   if (!switching) {
+    if (togetherSession) {
+      const tc = appData.contacts.find(function (x) { return x.id === togetherSession.chatId; });
+      showToast('正在和 ' + (tc ? tc.name : 'TA') + ' 一起听，先结束');
+      return;
+    }
     if (appData.currentChatType === 'group') { showToast('一起听只能和单个联系人'); return; }
     if (!getTogetherPeer()) { showToast('先打开一个会话'); return; }
   }
@@ -12573,6 +12592,11 @@ function openTogetherPicker(mode) {
   window.currentModalId = showModal('一起听 · 选一首', body, '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">取消</button>');
 }
 function sendTogetherInvite(songId) {
+  if (togetherSession) {
+    const tc = appData.contacts.find(function (x) { return x.id === togetherSession.chatId; });
+    showToast('正在和 ' + (tc ? tc.name : 'TA') + ' 一起听，先结束');
+    return;
+  }
   const peer = getTogetherPeer();
   const s = getCurrentSongs().find(function (x) { return x.id === songId; });
   if (!peer || !s) return;
@@ -12609,6 +12633,11 @@ function acceptTogetherInvite(time) {
   const chatId = appData.currentChatId;
   const msg = tgFindMsg(chatType, chatId, time);
   if (!msg || !msg.tg || msg.tg.status !== 'pending') return;
+  if (togetherSession && togetherSession.chatId !== chatId) {
+    const tc = appData.contacts.find(function (x) { return x.id === togetherSession.chatId; });
+    showToast('还在和 ' + (tc ? tc.name : 'TA') + ' 一起听，先结束');
+    return;
+  }
   msg.tg.status = 'accepted';
   saveData();
   renderChatMessages();
@@ -12644,6 +12673,7 @@ function startTogether(chatType, chatId, tg, inviteTime) {
 }
 function loadTogetherSong(song) {
   if (!song || !song.id) return;
+  stopSoloMusicForTogether();
   if (togetherSession) {
     togetherSession.songId = song.id;
     togetherSession.songName = song.name || togetherSession.songName;
@@ -12711,6 +12741,7 @@ function openTogetherPanel() {
   panel.style.transform = 'translate(-50%,0)';
   window.__togetherOpenAt = Date.now();
   const au = document.getElementById('togetherAudio');
+  stopSoloMusicForTogether();
   if (au && au.paused) { const p = au.play(); if (p && p.catch) p.catch(function () {}); }
   setTgPlayIcon(!!au && !au.paused);
   if (togetherTickTimer) clearInterval(togetherTickTimer);
@@ -12765,8 +12796,10 @@ function reopenTogether(time) {
 function toggleTogetherPlay() {
   const au = document.getElementById('togetherAudio');
   if (!au) return;
-  if (au.paused) { const p = au.play(); if (p && p.catch) p.catch(function () {}); }
-  else au.pause();
+  if (au.paused) {
+    stopSoloMusicForTogether();
+    const p = au.play(); if (p && p.catch) p.catch(function () {});
+  } else au.pause();
   setTimeout(function () { setTgPlayIcon(!au.paused); }, 80);
 }
 function seekTogether(v) {
@@ -13318,7 +13351,7 @@ setTimeout(function () {
 
 
 // ==================== 自检 / 诊断（v34.6） ====================
-const SELF_CHECK_VER = '36.3';
+const SELF_CHECK_VER = '36.4';
 const ERR_LOG_KEY = 'vislta_error_log';
 const ERR_LOG_MAX = 80;
 
