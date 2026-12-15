@@ -8,8 +8,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Vislta</title>
 <link rel="stylesheet" href="https://fastly.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
-<link rel="stylesheet" href="style.css?v=37.2">
-<link rel="stylesheet" href="perf.css?v=37.2">
+<link rel="stylesheet" href="style.css?v=38.1">
+<link rel="stylesheet" href="perf.css?v=38.1">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#3a7bd5">
 <meta name="mobile-web-app-capable" content="yes">
@@ -40,64 +40,34 @@
 <div id="app">
   <!-- 页面容器 -->
   <div class="page-container" id="pageContainer">
-    <!-- 小手机主屏 -->
+    <!-- 手机主屏 -->
     <div class="page active" id="homePage">
-      <div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
+      <div class="hs-moon" aria-hidden="true"></div>
+      <div class="hs-snow" aria-hidden="true"></div>
       <div class="island" aria-hidden="true"></div>
-      <div class="home-statusbar" aria-hidden="true">
-        <span id="homeSbTime">--:--</span>
+      <div class="hs-status">
+        <span id="homeDateTop">--月--日</span>
         <span class="sb-right">
           <svg viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
           <svg viewBox="0 0 16 12" fill="currentColor"><path d="M8 2.2c2.3 0 4.4.9 6 2.4l1.3-1.4A10.4 10.4 0 0 0 8 .3 10.4 10.4 0 0 0 .7 3.2L2 4.6a8.5 8.5 0 0 1 6-2.4zm0 3.7c1.3 0 2.5.5 3.4 1.3l1.3-1.4A6.8 6.8 0 0 0 8 4a6.8 6.8 0 0 0-4.7 1.8l1.3 1.4C5.5 6.4 6.7 5.9 8 5.9zm0 3.6a1.3 1.3 0 1 0 0 2.5 1.3 1.3 0 0 0 0-2.5z"/></svg>
-          <span id="homeBattery" style="font-size:11px;font-weight:600;">--%</span>
+          <span id="homeBattery">--%</span>
         </span>
       </div>
-      <div class="home-clock">
-        <div class="kicker">VISLTA</div>
-        <div class="divider"></div>
-        <div class="time" id="homeClock">--:--</div>
-        <div class="date" id="homeDate"></div>
-        <div class="motto">我在。</div>
-      </div>
-      <div class="home-pages" id="homePages">
-        <div class="hpage">
-          <div class="widgets">
-            <button class="widget" onclick="homeOpen('anniversary')">
-              <span class="w-k">Today</span>
-              <span class="w-big" id="wgDay">--</span>
-              <span class="w-t" id="wgEvent">今天没有安排</span>
-              <span class="w-s" id="wgEventSub"></span>
-            </button>
-            <button class="widget" onclick="homeOpen('music')">
-              <span class="w-k">Now Playing</span>
-              <span class="w-t" id="wgSong" style="margin-top:6px">—</span>
-              <span class="w-s" id="wgArtist"></span>
-              <span class="bar"><i id="wgProg" style="width:0"></i></span>
-            </button>
-            <button class="widget wide" onclick="homeOpenLatest()">
-              <span class="w-k">最近会话</span>
-              <span class="w-t" id="wgConv" style="margin-top:4px">还没有会话</span>
-              <span class="w-s" id="wgConvSub"></span>
-            </button>
-          </div>
-          <div class="grid" id="homeGrid1"></div>
-        </div>
-        <div class="hpage">
-          <div class="widgets">
-            <button class="widget wide" onclick="homeOpen('together')">
-              <span class="w-k">一起听</span>
-              <span class="w-t" id="wgTg" style="margin-top:4px">还没人在听</span>
-              <span class="w-s" id="wgTgSub">点这里发起</span>
-            </button>
-          </div>
-          <div class="grid" id="homeGrid2"></div>
+      <div class="hs-hero">
+        <div class="hs-time" id="homeClock">--:--</div>
+        <div class="hs-meta">
+          <div class="hs-greet-badge"><i class="fas fa-moon"></i><span id="hsGreet">晚上好</span></div>
+          <div class="hs-motto">我在。</div>
         </div>
       </div>
-      <div class="page-dots" id="homeDots">
-        <button class="on" onclick="homeGoPage(0)" aria-label="第 1 页"></button>
-        <button onclick="homeGoPage(1)" aria-label="第 2 页"></button>
-      </div>
-      <nav class="home-dock" id="homeDock" aria-label="常用应用"></nav>
+      <div class="hs-note"><i class="fas fa-star" style="font-size:9px;"></i><span id="hsAnniv">今天没有安排</span></div>
+      <button class="hs-mini" onclick="homeOpen('music')">
+        <span class="hs-mini-ic"><i class="fas fa-music"></i></span>
+        <span class="hs-mini-info"><span class="hs-mini-t" id="wgSong">还没在听歌</span><span class="hs-mini-s" id="wgArtist">点开播放器选一首</span></span>
+        <span class="hs-mini-play" onclick="event.stopPropagation();toggleMusicPlay()"><i class="fas fa-play" id="hsMiniPlay"></i></span>
+      </button>
+      <div class="hs-grid" id="homeGrid"></div>
+      <nav class="hs-dock" id="homeDock" aria-label="常用应用"></nav>
     </div>
     <!-- 聊天页面 -->
     <div class="page" id="chatPage">
@@ -1456,6 +1426,47 @@
 <div class="toast" id="toast"></div>
 
 
+<!-- v38.0 独立音乐播放器 App -->
+<div id="musicApp" class="mapp">
+  <div class="mapp-bg" id="mapBg"></div>
+  <div class="mapp-shade"></div>
+  <div class="mapp-top">
+    <button class="mapp-tbtn" onclick="closeMusicApp()" aria-label="返回"><i class="fas fa-chevron-down"></i></button>
+    <div class="mapp-head"><div class="mapp-title" id="mapTitle">还没选歌</div><div class="mapp-artist" id="mapArtist">—</div></div>
+    <button class="mapp-tbtn" onclick="showToast('歌词暂缺，静听就好')" aria-label="更多"><i class="fas fa-ellipsis-h"></i></button>
+  </div>
+  <div class="mapp-body">
+    <div class="mapp-disc-wrap">
+      <div class="mapp-disc" id="mapDisc"><div class="mapp-disc-cover" id="mapCover"><i class="fas fa-music"></i></div></div>
+    </div>
+    <div class="mapp-lyrics">
+      <div class="ly on" id="mapLyric">歌词暂缺</div>
+      <div class="ly">静听就好</div>
+    </div>
+  </div>
+  <div class="mapp-progress">
+    <span id="mapCur">0:00</span>
+    <input id="mapSeek" type="range" min="0" max="1000" value="0" oninput="musicAppSeek(this.value)">
+    <span id="mapDur">0:00</span>
+  </div>
+  <div class="mapp-ctrl">
+    <button class="mapp-cbtn" id="mapModeBtn" onclick="cycleMusicMode()" title="顺序播放"><i class="fas fa-list-ol"></i></button>
+    <button class="mapp-cbtn big" onclick="musicPrev()"><i class="fas fa-step-backward"></i></button>
+    <button class="mapp-play" id="mapPlayBtn" onclick="toggleMusicPlay()"><i class="fas fa-play" id="mapPlayIcon"></i></button>
+    <button class="mapp-cbtn big" onclick="musicNext()"><i class="fas fa-step-forward"></i></button>
+    <button class="mapp-cbtn" onclick="toggleMusicAppList()" title="播放列表"><i class="fas fa-list-ul"></i></button>
+  </div>
+  <div class="mapp-foot">
+    <button class="mapp-fbtn" onclick="musicAppLike()"><i class="far fa-heart" id="mapHeart"></i></button>
+    <button class="mapp-fbtn" onclick="toggleMusicAppList()"><i class="fas fa-music"></i></button>
+    <button class="mapp-fbtn" onclick="closeMusicApp();openMusicSheet()"><i class="fas fa-sliders"></i></button>
+  </div>
+  <div class="mapp-list" id="mapList">
+    <div class="mapp-list-head"><span>播放列表</span><button onclick="toggleMusicAppList()"><i class="fas fa-times"></i></button></div>
+    <div class="mapp-list-body" id="mapListBody"></div>
+    <div class="mapp-list-foot"><button onclick="closeMusicApp();openMusicSheet()">管理歌单 / 添加歌曲</button></div>
+  </div>
+</div>
 <!-- 音乐悬浮按钮 -->
 <div id="musicFab" title="拖动可移动，点一下开音乐" style="touch-action:none;cursor:grab;position:fixed;right:12px;bottom:84px;z-index:9000;width:44px;height:44px;border-radius:50%;background:rgba(28,28,32,.5);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer;font-size:14px;"><i class="fas fa-music"></i></div>
 
@@ -1464,7 +1475,7 @@
   <div style="flex:0 0 auto;padding:8px 0 8px;display:flex;justify-content:center;"><div style="width:38px;height:4px;border-radius:2px;background:var(--border-color,#ddd);"></div></div>
   <div style="flex:0 0 auto;padding:2px 16px 4px;display:flex;align-items:center;justify-content:space-between;">
     <div style="font-size:14px;font-weight:600;">音乐<span style="font-size:10px;color:var(--text-tertiary);font-weight:400;margin-left:6px;">网易云</span></div>
-    <div style="display:flex;align-items:center;gap:4px;"><div onclick="hideMusicFab()" title="隐藏悬浮按钮" style="cursor:pointer;padding:4px 8px;color:var(--text-tertiary);font-size:13px;"><i class="fas fa-eye-slash"></i></div><div onclick="closeMusicSheet()" style="cursor:pointer;padding:4px 8px;color:var(--text-tertiary);font-size:14px;">&#10005;</div></div>
+    <div style="display:flex;align-items:center;gap:4px;"><div onclick="closeMusicSheet();openMusicApp()" title="全屏播放" style="cursor:pointer;padding:4px 8px;color:var(--text-tertiary);font-size:13px;"><i class="fas fa-expand"></i></div><div onclick="hideMusicFab()" title="隐藏悬浮按钮" style="cursor:pointer;padding:4px 8px;color:var(--text-tertiary);font-size:13px;"><i class="fas fa-eye-slash"></i></div><div onclick="closeMusicSheet()" style="cursor:pointer;padding:4px 8px;color:var(--text-tertiary);font-size:14px;">&#10005;</div></div>
   </div>
   <div style="flex:0 0 auto;display:flex;gap:6px;align-items:center;padding:0 10px 8px;">
     <select id="musicListSelect" class="input" style="flex:1;min-width:0;font-size:12px;padding:7px 8px;" onchange="switchMusicList(this.value)"></select>
@@ -1535,6 +1546,6 @@
   <span id="tgMiniTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52vw;">一起听</span>
   <button onclick="event.stopPropagation();toggleTogetherPlay()" style="border:none;background:rgba(255,255,255,.18);color:#fff;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;"><i id="tgMiniIcon" class="fas fa-pause"></i></button>
 </div>
-<script src="app.js?v=37.2"></script>
+<script src="app.js?v=38.1"></script>
 </body>
 </html>

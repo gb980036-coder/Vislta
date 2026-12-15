@@ -4514,6 +4514,8 @@ function setMusicModeIcon() {
   var icon = k === 'one' ? 'fa-redo' : (k === 'shuffle' ? 'fa-random' : 'fa-list-ol');
   btn.innerHTML = '<i class="fas ' + icon + '"></i>';
   btn.title = k === 'one' ? '单曲循环' : (k === 'shuffle' ? '随机播放' : '顺序播放');
+  var mb = document.getElementById('mapModeBtn');
+  if (mb) { mb.innerHTML = '<i class="fas ' + icon + '"></i>'; mb.title = btn.title; }
 }
 function cycleMusicMode() {
   var k = getMusicMode();
@@ -4917,6 +4919,134 @@ function probeOne(id) {
   });
 }
 
+
+// ==================== v38.0 独立音乐 App ====================
+function openMusicApp() {
+  const el = document.getElementById('musicApp');
+  if (!el) { openMusicSheet(); return; }
+  try { renderMusicListSelect(); } catch (e) {}
+  el.style.display = 'flex';
+  requestAnimationFrame(function () { el.classList.add('open'); });
+  syncMusicApp();
+  renderMusicAppList();
+  const fab = document.getElementById('musicFab');
+  if (fab) fab.style.display = 'none';
+}
+function closeMusicApp() {
+  const el = document.getElementById('musicApp');
+  if (!el) return;
+  el.classList.remove('open');
+  const list = document.getElementById('mapList');
+  if (list) list.classList.remove('open');
+  setTimeout(function () { if (!el.classList.contains('open')) el.style.display = 'none'; }, 300);
+  if (!appData.settings.musicFabHidden) {
+    const fab = document.getElementById('musicFab');
+    if (fab) fab.style.display = 'flex';
+  }
+}
+function findCurrentMusic() {
+  let m = null;
+  const id = appData.currentMusicId;
+  (appData.musicLists || []).forEach(function (l) {
+    (l.songs || []).forEach(function (s) { if (s.id === id) m = s; });
+  });
+  return m;
+}
+function syncMusicAppProgress() {
+  const au = document.getElementById('musicAudio');
+  const seek = document.getElementById('mapSeek');
+  const cur = document.getElementById('mapCur');
+  const dur = document.getElementById('mapDur');
+  if (!au) { if (seek) seek.value = 0; if (cur) cur.textContent = '0:00'; if (dur) dur.textContent = '0:00'; return; }
+  const d = au.duration || 0;
+  if (seek) seek.value = d ? Math.round((au.currentTime / d) * 1000) : 0;
+  if (cur) cur.textContent = fmtTime(au.currentTime);
+  if (dur) dur.textContent = fmtTime(d);
+}
+function syncMusicApp() {
+  const el = document.getElementById('musicApp');
+  if (!el || el.style.display === 'none') { syncMusicAppProgress(); return; }
+  const m = findCurrentMusic();
+  const title = document.getElementById('mapTitle');
+  const artist = document.getElementById('mapArtist');
+  const cover = document.getElementById('mapCover');
+  const bg = document.getElementById('mapBg');
+  if (title) title.textContent = m ? m.name : '还没选歌';
+  if (artist) artist.textContent = (m && m.artist) ? m.artist : (m ? '未知歌手' : '—');
+  if (cover) {
+    if (m && m.pic) {
+      cover.style.backgroundImage = 'url(' + m.pic + ')';
+      cover.innerHTML = '';
+    } else {
+      cover.style.backgroundImage = 'linear-gradient(135deg,#8fb8e8,#b9a8e8)';
+      cover.innerHTML = '<i class="fas fa-music"></i>';
+    }
+  }
+  if (bg) {
+    if (m && m.pic) {
+      bg.style.backgroundImage = 'url(' + m.pic + ')';
+    } else {
+      bg.style.backgroundImage = 'linear-gradient(160deg,#3a2b4d,#1a1a22)';
+    }
+  }
+  const au = document.getElementById('musicAudio');
+  const playing = !!(au && !au.paused);
+  const icon = document.getElementById('mapPlayIcon');
+  if (icon) icon.className = 'fas fa-' + (playing ? 'pause' : 'play');
+  const disc = document.getElementById('mapDisc');
+  if (disc) disc.classList.toggle('spin', playing);
+  const mb = document.getElementById('mapModeBtn');
+  if (mb) {
+    const k = getMusicMode();
+    mb.innerHTML = '<i class="fas ' + (k === 'one' ? 'fa-redo' : (k === 'shuffle' ? 'fa-random' : 'fa-list-ol')) + '"></i>';
+    mb.title = k === 'one' ? '单曲循环' : (k === 'shuffle' ? '随机播放' : '顺序播放');
+  }
+  const ly = document.getElementById('mapLyric');
+  if (ly) ly.textContent = m ? ('《' + m.name + '》') : '歌词暂缺';
+  syncMusicAppProgress();
+}
+function musicAppSeek(v) {
+  seekMusic(v);
+  try { syncMusicAppProgress(); } catch (e) {}
+}
+function toggleMusicAppList() {
+  const list = document.getElementById('mapList');
+  if (!list) return;
+  const open = list.classList.toggle('open');
+  if (open) renderMusicAppList();
+}
+function renderMusicAppList() {
+  const body = document.getElementById('mapListBody');
+  if (!body) return;
+  const songs = getCurrentSongs();
+  if (!songs.length) {
+    body.innerHTML = '<div class="mapp-empty">这个歌单还是空的，去“管理歌单”里加几首</div>';
+    return;
+  }
+  body.innerHTML = songs.map(function (s, i) {
+    const on = s.id === appData.currentMusicId;
+    return '<div class="mapp-row' + (on ? ' on' : '') + '" onclick="musicAppPlayIdx(' + i + ')">' +
+      '<div class="idx">' + (on ? '<i class="fas fa-volume-up"></i>' : (i + 1)) + '</div>' +
+      '<div class="info"><div class="nm">' + escapeHtml(s.name || '未命名') + (s.bad ? ' · 失效' : '') + '</div>' +
+      '<div class="ar">' + escapeHtml(s.artist || '未知歌手') + '</div></div>' +
+      '<div class="dur">' + (s.dur ? fmtTime(s.dur) : '') + '</div>' +
+    '</div>';
+  }).join('');
+}
+function musicAppPlayIdx(i) {
+  const songs = getCurrentSongs();
+  if (!songs[i]) return;
+  playMusic(songs[i].id);
+  syncMusicApp();
+  renderMusicAppList();
+}
+function musicAppLike() {
+  const h = document.getElementById('mapHeart');
+  if (!h) return;
+  const liked = h.classList.toggle('liked');
+  h.className = (liked ? 'fas' : 'far') + ' fa-heart' + (liked ? ' liked' : '');
+  showToast(liked ? '已喜欢' : '取消喜欢');
+}
 function openMusicSheet() {
   const panel = document.getElementById('musicPanel');
   const mask = document.getElementById('musicMask');
@@ -5018,9 +5148,13 @@ function updateMusicHero() {
 function setMusicPlayIcon(playing) {
   const btn = document.getElementById('musicPlayBtn');
   if (btn) btn.innerHTML = '<i class="fas fa-' + (playing ? 'pause' : 'play') + '"></i>';
+  const hmp = document.getElementById('hsMiniPlay');
+  if (hmp) hmp.className = 'fas fa-' + (playing ? 'pause' : 'play');
+  try { if (typeof syncMusicApp === 'function') syncMusicApp(); } catch (e) {}
 }
 
 function updateMusicProgress() {
+  try { if (typeof syncMusicAppProgress === 'function') syncMusicAppProgress(); } catch (e) {}
   const au = document.getElementById('musicAudio');
   const seek = document.getElementById('musicSeek');
   const cur = document.getElementById('musicCur');
@@ -13252,44 +13386,40 @@ setTimeout(function () { try { refreshPeerStatus(); } catch (e) {} }, 1500);
 
 
 // ==================== v37.0：小手机桌面 ====================
-var HOME_APPS_1 = [
-  { id: 'chat', name: '聊天', icon: 'fa-comment-dots', bg: '#cfe3ff', color: '#3f6fe0', badge: 'chat' },
-  { id: 'contacts', name: '通讯录', icon: 'fa-address-book', bg: '#cdeee4', color: '#1e9e83' },
-  { id: 'moments', name: '朋友圈', icon: 'fa-camera', bg: '#ffd6df', color: '#e85772', badge: 'moments' },
-  { id: 'letters', name: '信件', icon: 'fa-envelope', bg: '#ded7fb', color: '#6a58dd' },
-  { id: 'music', name: '音乐', icon: 'fa-music', bg: '#ead9fc', color: '#7d4ee0' },
-  { id: 'together', name: '一起听', icon: 'fa-headphones', bg: '#cdeff5', color: '#1a98b4' },
-  { id: 'fun', name: '小互动', icon: 'fa-dice', bg: '#ffe4c7', color: '#e0861e' },
-  { id: 'weather', name: '天气', icon: 'fa-cloud-sun', bg: '#d3e9fb', color: '#2f7fc4' }
-];
-var HOME_APPS_2 = [
-  { id: 'anniversary', name: '纪念日', icon: 'fa-calendar-days', bg: '#ffd9dc', color: '#d9404e' },
-  { id: 'survey', name: '问卷', icon: 'fa-clipboard-list', bg: '#e3d8fb', color: '#7b4fd6' },
-  { id: 'notes', name: '记事本', icon: 'fa-pen-nib', bg: '#ffeacc', color: '#c9821e' },
-  { id: 'favorites', name: '收藏夹', icon: 'fa-star', bg: '#fbf0c9', color: '#b78d1c' },
-  { id: 'wallet', name: '钱包', icon: 'fa-wallet', bg: '#d3f0e0', color: '#23905f' },
-  { id: 'selfcheck', name: '自检', icon: 'fa-stethoscope', bg: '#dfe5ec', color: '#4c5b6e' },
-  { id: 'backup', name: '数据备份', icon: 'fa-database', bg: '#eadfd4', color: '#7a5b41' },
-  { id: 'settings', name: '设置', icon: 'fa-cog', bg: '#e2e7ee', color: '#5f6d7f' }
+var HOME_APPS = [
+  { id: 'chat', name: '聊天', icon: 'fa-comment-dots', bg: 'linear-gradient(145deg,#5b93f7,#3f6fe0)', badge: 'chat' },
+  { id: 'contacts', name: '通讯录', icon: 'fa-address-book', bg: 'linear-gradient(145deg,#37c8a4,#1e9e83)' },
+  { id: 'moments', name: '朋友圈', icon: 'fa-camera', bg: 'linear-gradient(145deg,#ff8a9c,#e85772)', badge: 'moments' },
+  { id: 'music', name: '音乐', icon: 'fa-music', bg: 'linear-gradient(145deg,#b378f6,#8350e0)' },
+  { id: 'letters', name: '信件', icon: 'fa-envelope', bg: 'linear-gradient(145deg,#8f80f5,#6a58dd)' },
+  { id: 'together', name: '一起听', icon: 'fa-headphones', bg: 'linear-gradient(145deg,#3cc3d8,#1a98b4)' },
+  { id: 'fun', name: '小互动', icon: 'fa-dice', bg: 'linear-gradient(145deg,#ffb057,#f08a1e)' },
+  { id: 'weather', name: '天气', icon: 'fa-cloud-sun', bg: 'linear-gradient(145deg,#54b4f0,#2f7fc4)' },
+  { id: 'anniversary', name: '纪念日', icon: 'fa-calendar-days', bg: 'linear-gradient(145deg,#f8707b,#d9404e)' },
+  { id: 'survey', name: '问卷', icon: 'fa-clipboard-list', bg: 'linear-gradient(145deg,#a97cf4,#7b4fd6)' },
+  { id: 'notes', name: '记事本', icon: 'fa-pen-nib', bg: 'linear-gradient(145deg,#f0b04b,#d38a1e)' },
+  { id: 'favorites', name: '收藏夹', icon: 'fa-star', bg: 'linear-gradient(145deg,#e8c04d,#c79a20)' },
+  { id: 'wallet', name: '钱包', icon: 'fa-wallet', bg: 'linear-gradient(145deg,#43bb85,#23905f)' },
+  { id: 'selfcheck', name: '自检', icon: 'fa-stethoscope', bg: 'linear-gradient(145deg,#7b8da3,#526074)' },
+  { id: 'backup', name: '数据备份', icon: 'fa-database', bg: 'linear-gradient(145deg,#9b7a5e,#7a5b41)' },
+  { id: 'settings', name: '设置', icon: 'fa-cog', bg: 'linear-gradient(145deg,#8b98a9,#5f6d7f)' }
 ];
 var HOME_DOCK = [
-  { id: 'chat', name: '聊天', icon: 'fa-comment-dots', bg: '#cfe3ff', color: '#3f6fe0', badge: 'chat' },
-  { id: 'contacts', name: '通讯录', icon: 'fa-address-book', bg: '#cdeee4', color: '#1e9e83' },
-  { id: 'moments', name: '朋友圈', icon: 'fa-camera', bg: '#ffd6df', color: '#e85772', badge: 'moments' },
-  { id: 'music', name: '音乐', icon: 'fa-music', bg: '#ead9fc', color: '#7d4ee0' }
+  { id: 'chat', name: '聊天', icon: 'fa-comment-dots', bg: 'linear-gradient(145deg,#5b93f7,#3f6fe0)', badge: 'chat' },
+  { id: 'contacts', name: '通讯录', icon: 'fa-address-book', bg: 'linear-gradient(145deg,#37c8a4,#1e9e83)' },
+  { id: 'moments', name: '朋友圈', icon: 'fa-camera', bg: 'linear-gradient(145deg,#ff8a9c,#e85772)', badge: 'moments' },
+  { id: 'music', name: '音乐', icon: 'fa-music', bg: 'linear-gradient(145deg,#b378f6,#8350e0)' }
 ];
 function homeAppHTML(a) {
-  return '<button class="home-app" onclick="homeOpen(\'' + a.id + '\')">' +
-    '<span class="home-app-icon" style="background:' + a.bg + ';color:' + a.color + '"><i class="fas ' + a.icon + '"></i></span>' +
-    '<span class="home-app-label">' + a.name + '</span>' +
-    (a.badge ? '<span class="home-badge" data-hb="' + a.badge + '" style="display:none;"></span>' : '') +
+  return '<button class="hs-app" onclick="homeOpen(\'' + a.id + '\')">' +
+    '<span class="hs-app-icon" style="background:' + a.bg + '"><i class="fas ' + a.icon + '"></i></span>' +
+    '<span class="hs-app-label">' + a.name + '</span>' +
+    (a.badge ? '<span class="hs-badge" data-hb="' + a.badge + '" style="display:none;"></span>' : '') +
   '</button>';
 }
 function renderHome() {
-  const g1 = document.getElementById('homeGrid1');
-  if (g1) g1.innerHTML = HOME_APPS_1.map(homeAppHTML).join('');
-  const g2 = document.getElementById('homeGrid2');
-  if (g2) g2.innerHTML = HOME_APPS_2.map(homeAppHTML).join('');
+  const grid = document.getElementById('homeGrid');
+  if (grid) grid.innerHTML = HOME_APPS.map(homeAppHTML).join('');
   const dock = document.getElementById('homeDock');
   if (dock) dock.innerHTML = HOME_DOCK.map(homeAppHTML).join('');
   refreshHomeClock();
@@ -13297,11 +13427,7 @@ function renderHome() {
   updateHomeBadges();
   initHomeBattery();
 }
-function homeGoPage(i) {
-  const pg = document.getElementById('homePages');
-  if (!pg) return;
-  pg.scrollTo({ left: i * pg.clientWidth, behavior: 'smooth' });
-}
+function homeGoPage(i) {}
 function homeOpenLatest() {
   try {
     const list = getConversations().filter(function (c) { return !c.archived; });
@@ -13312,12 +13438,18 @@ function homeOpenLatest() {
 }
 function refreshHomeWidgets() {
   try {
-    const d = new Date();
-    const wd = document.getElementById('wgDay');
-    if (wd) wd.textContent = d.getDate();
-    const we = document.getElementById('wgEvent');
-    const wes = document.getElementById('wgEventSub');
-    if (we) {
+    const ws = document.getElementById('wgSong');
+    const wa = document.getElementById('wgArtist');
+    const hmp = document.getElementById('hsMiniPlay');
+    if (ws) {
+      const m = findCurrentMusic();
+      ws.textContent = m ? m.name : '还没在听歌';
+      wa.textContent = (m && m.artist) ? m.artist : (m ? '未知歌手' : '点开播放器选一首');
+    }
+    const au = document.getElementById('musicAudio');
+    if (hmp) hmp.className = 'fas fa-' + (au && !au.paused ? 'pause' : 'play');
+    const an = document.getElementById('hsAnniv');
+    if (an) {
       const arr = (appData.settings && appData.settings.anniversaries) || [];
       let best = null;
       arr.forEach(function (a) {
@@ -13326,54 +13458,8 @@ function refreshHomeWidgets() {
           if (!best || n < best.n) best = { a: a, n: n };
         } catch (e) {}
       });
-      if (best) {
-        we.textContent = best.a.name;
-        wes.textContent = best.n === 0 ? '就是今天' : ('还有 ' + best.n + ' 天');
-      } else { we.textContent = '今天没有安排'; wes.textContent = ''; }
-    }
-    const ws = document.getElementById('wgSong');
-    const wa = document.getElementById('wgArtist');
-    const wp = document.getElementById('wgProg');
-    let m = null;
-    (appData.musicLists || []).forEach(function (l) {
-      (l.songs || []).forEach(function (s) { if (s.id === appData.currentMusicId) m = s; });
-    });
-    if (ws) ws.textContent = m ? m.name : '—';
-    if (wa) wa.textContent = (m && m.artist) ? m.artist : '';
-    if (wp) {
-      let au = null;
-      if (togetherSession) au = document.getElementById('togetherAudio');
-      else au = document.getElementById('musicAudio');
-      if (au && au.duration > 0) wp.style.width = Math.min(100, (au.currentTime / au.duration) * 100) + '%';
-      else wp.style.width = '0';
-    }
-    const wc = document.getElementById('wgConv');
-    const wcs = document.getElementById('wgConvSub');
-    if (wc) {
-      let list = [];
-      try { list = getConversations().filter(function (c) { return !c.archived; }); } catch (e) {}
-      if (list.length) {
-        wc.textContent = list[0].name;
-        wcs.textContent = list[0].preview || '';
-      } else { wc.textContent = '还没有会话'; wcs.textContent = ''; }
-    }
-    const wt = document.getElementById('wgTg');
-    const wts = document.getElementById('wgTgSub');
-    if (wt) {
-      if (togetherSession) {
-        wt.textContent = togetherSession.songName || '一起听着';
-        let who = '一起听';
-        try {
-          if (togetherSession.chatType === 'group') {
-            const g = (appData.groups || []).find(function (x) { return x.id === togetherSession.chatId; });
-            if (g) who = g.name;
-          } else {
-            const c = (appData.contacts || []).find(function (x) { return x.id === togetherSession.chatId; });
-            if (c) who = c.name;
-          }
-        } catch (e) {}
-        wts.textContent = '和 ' + who + ' 一起听';
-      } else { wt.textContent = '还没人在听'; wts.textContent = '点这里发起'; }
+      if (best) an.textContent = best.a.name + (best.n === 0 ? ' · 就是今天' : (' · 还有 ' + best.n + ' 天'));
+      else an.textContent = '今天没有安排';
     }
   } catch (e) {}
 }
@@ -13383,7 +13469,7 @@ function homeOpen(id) {
   if (id === 'moments') { switchPage('moments'); return; }
   if (id === 'letters') { switchPage('letters'); return; }
   if (id === 'settings') { switchPage('settings'); return; }
-  if (id === 'music') { openMusicSheet(); return; }
+  if (id === 'music') { openMusicApp(); return; }
   if (id === 'together') { if (togetherSession) openTogetherPanel(); else openTogetherPicker(); return; }
   if (id === 'fun') { openFunMenu(); return; }
   if (id === 'weather') { openWeatherCard(); return; }
@@ -13405,8 +13491,11 @@ function refreshHomeClock() {
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
   c.textContent = hh + ':' + mm;
-  const sbt = document.getElementById('homeSbTime');
-  if (sbt) sbt.textContent = hh + ':' + mm;
+  const sbt = document.getElementById('homeDateTop');
+  const wk = ['周日','周一','周二','周三','周四','周五','周六'][d.getDay()];
+  if (sbt) sbt.textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + wk;
+  const gg = document.getElementById('hsGreet');
+  if (gg) { const h = d.getHours(); gg.textContent = h < 6 ? '夜深了' : (h < 11 ? '早上好' : (h < 14 ? '中午好' : (h < 18 ? '下午好' : (h < 23 ? '晚上好' : '夜深了')))); }
   const dt = document.getElementById('homeDate');
   if (dt) dt.textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
   const g = document.getElementById('homeGreet');
@@ -13580,7 +13669,7 @@ setTimeout(function () {
 
 
 // ==================== 自检 / 诊断（v34.6） ====================
-const SELF_CHECK_VER = '37.2';
+const SELF_CHECK_VER = '38.1';
 const ERR_LOG_KEY = 'vislta_error_log';
 const ERR_LOG_MAX = 80;
 
