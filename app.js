@@ -4921,6 +4921,121 @@ function probeOne(id) {
 
 
 // ==================== v38.0 独立音乐 App ====================
+
+// ==================== v38.2 音乐 App · 一起听页 ====================
+var musicAppTgTarget = null;
+function openMusicAppTogether() {
+  const v = document.getElementById('mapTogether');
+  if (!v) return;
+  v.classList.add('open');
+  musicAppTgTarget = null;
+  const sl = document.getElementById('mapTgSongs');
+  if (sl) sl.style.display = 'none';
+  syncMusicAppTogether();
+}
+function closeMusicAppTogether() {
+  const v = document.getElementById('mapTogether');
+  if (v) v.classList.remove('open');
+}
+function musicAppTgSeek(v) {
+  seekTogether(v);
+  try { syncMusicAppTogetherProgress(); } catch (e) {}
+}
+function syncMusicAppTogetherProgress() {
+  const au = document.getElementById('togetherAudio');
+  const seek = document.getElementById('mapTgSeek');
+  const cur = document.getElementById('mapTgCur');
+  const dur = document.getElementById('mapTgDur');
+  if (!au) return;
+  const d = isFinite(au.duration) ? au.duration : 0;
+  if (seek) seek.value = d ? Math.round((au.currentTime / d) * 1000) : 0;
+  if (cur) cur.textContent = fmtTime(au.currentTime || 0);
+  if (dur) dur.textContent = d ? fmtTime(d) : '--:--';
+}
+function syncMusicAppTogether() {
+  const view = document.getElementById('mapTogether');
+  if (!view || !view.classList.contains('open')) return;
+  const main = document.getElementById('mapTgMain');
+  const empty = document.getElementById('mapTgEmpty');
+  if (togetherSession) {
+    if (main) main.style.display = 'flex';
+    if (empty) empty.style.display = 'none';
+    const nm = document.getElementById('mapTgName');
+    const ar = document.getElementById('mapTgArtist');
+    if (nm) nm.textContent = togetherSession.songName || '—';
+    if (ar) ar.textContent = togetherSession.artist || '';
+    const me = document.getElementById('mapTgMe');
+    if (me) { me.innerHTML = getAvatarHTML(getSelfAvatar(), getSelfName()); }
+    const peer = document.getElementById('mapTgPeer');
+    let peerName = 'TA';
+    const pc = (appData.contacts || []).find(function (x) { return x.id === togetherSession.chatId; });
+    if (pc) peerName = pc.name;
+    if (peer) { peer.innerHTML = pc ? getAvatarHTML(pc.avatar, pc.name) : peerName.slice(0, 1); }
+    const pl = document.getElementById('mapTgPeerLine');
+    if (pl) pl.textContent = '和 ' + peerName + ' 一起听';
+    const au = document.getElementById('togetherAudio');
+    const playing = !!(au && !au.paused);
+    const pb = document.getElementById('mapTgPlay');
+    if (pb) pb.innerHTML = '<i class="fas fa-' + (playing ? 'pause' : 'play') + '"></i>';
+    syncMusicAppTogetherProgress();
+  } else {
+    if (main) main.style.display = 'none';
+    if (empty) empty.style.display = 'flex';
+    renderMusicAppTgContacts();
+  }
+}
+function renderMusicAppTgContacts() {
+  const box = document.getElementById('mapTgContacts');
+  if (!box) return;
+  if (musicAppTgTarget) {
+    // 在选歌
+    box.innerHTML = '';
+    return;
+  }
+  const cs = (appData.contacts || []).filter(function (c) { return !c.deleted; });
+  if (!cs.length) { box.innerHTML = '<div class="map-tg-empty-s">通讯录里还没有人</div>'; return; }
+  box.innerHTML = cs.map(function (c) {
+    return '<button class="map-tg-contact" onclick="musicAppPickContact(\'' + c.id + '\')">' +
+      getAvatarHTML(c.avatar, c.name) +
+      '<span><span class="name">' + escapeHtml(c.name) + '</span><br><span class="sub">' + escapeHtml(c.liveStatus || c.status || '打个招呼') + '</span></span>' +
+      '<span class="go">一起听 ›</span></button>';
+  }).join('');
+}
+function musicAppPickContact(id) {
+  const c = (appData.contacts || []).find(function (x) { return x.id === id; });
+  if (!c) return;
+  try { selectConversation(id, 'contact'); } catch (e) {}
+  musicAppTgTarget = id;
+  const songs = getCurrentSongs().filter(function (s) { return !s.bad; });
+  const list = document.getElementById('mapTgSongs');
+  const contacts = document.getElementById('mapTgContacts');
+  if (contacts) contacts.innerHTML = '<button class="map-tg-back" onclick="musicAppTgBack()">‹ 换个人</button>';
+  if (!list) return;
+  list.style.display = 'flex';
+  if (!songs.length) { list.innerHTML = '<div class="map-tg-empty-s" style="text-align:center;">歌单是空的，先去音乐里加歌</div>'; return; }
+  list.innerHTML = '<div class="map-tg-empty-s" style="text-align:left;">给 ' + escapeHtml(c.name) + ' 挑一首</div>' + songs.map(function (s) {
+    return '<button class="map-tg-song" onclick="musicAppSendInvite(\'' + s.id + '\')">' +
+      '<i class="fas fa-music" style="opacity:.55;"></i>' +
+      '<span><span class="nm">' + escapeHtml(tgSongName(s)) + '</span><br><span class="ar">' + escapeHtml(s.artist || '') + '</span></span>' +
+    '</button>';
+  }).join('');
+}
+function musicAppTgBack() {
+  musicAppTgTarget = null;
+  const list = document.getElementById('mapTgSongs');
+  if (list) list.style.display = 'none';
+  renderMusicAppTgContacts();
+}
+function musicAppSendInvite(songId) {
+  if (togetherSession) { showToast('已经在一起听'); return; }
+  try { sendTogetherInvite(songId); } catch (e) {}
+  const list = document.getElementById('mapTgSongs');
+  if (list) list.style.display = 'none';
+  const contacts = document.getElementById('mapTgContacts');
+  if (contacts) contacts.innerHTML = '<div class="map-tg-empty-s">邀请已发出，等 TA 回应…</div>';
+  setTimeout(function () { syncMusicAppTogether(); }, 1600);
+  setTimeout(function () { syncMusicAppTogether(); }, 3200);
+}
 function openMusicApp() {
   const el = document.getElementById('musicApp');
   if (!el) { openMusicSheet(); return; }
@@ -4964,6 +5079,7 @@ function syncMusicAppProgress() {
   if (dur) dur.textContent = fmtTime(d);
 }
 function syncMusicApp() {
+  try { if (typeof syncMusicAppTogether === 'function') syncMusicAppTogether(); } catch (e) {}
   const el = document.getElementById('musicApp');
   if (!el || el.style.display === 'none') { syncMusicAppProgress(); return; }
   const m = findCurrentMusic();
@@ -12843,6 +12959,7 @@ function loadTogetherSong(song) {
   setTgPlayIcon(true);
 }
 function updateTogetherHero() {
+  try { if (typeof syncMusicAppTogether === 'function') syncMusicAppTogether(); } catch (e) {}
   const sess = togetherSession;
   const title = document.getElementById('tgTitle');
   const artist = document.getElementById('tgArtist');
@@ -12861,6 +12978,7 @@ function setTgPlayIcon(playing) {
   if (btn) btn.innerHTML = '<i class="fas fa-' + (playing ? 'pause' : 'play') + '"></i>';
   const mi = document.getElementById('tgMiniIcon');
   if (mi) mi.className = 'fas fa-' + (playing ? 'pause' : 'play');
+  try { if (typeof syncMusicAppTogether === 'function') syncMusicAppTogether(); } catch (e) {}
 }
 function openTogetherPanel() {
   const panel = document.getElementById('togetherPanel');
@@ -13386,7 +13504,7 @@ setTimeout(function () { try { refreshPeerStatus(); } catch (e) {} }, 1500);
 
 
 // ==================== v37.0：小手机桌面 ====================
-var HOME_APPS = [
+var HOME_APPS_A = [
   { id: 'chat', name: '聊天', icon: 'fa-comment-dots', bg: 'linear-gradient(145deg,#5b93f7,#3f6fe0)', badge: 'chat' },
   { id: 'contacts', name: '通讯录', icon: 'fa-address-book', bg: 'linear-gradient(145deg,#37c8a4,#1e9e83)' },
   { id: 'moments', name: '朋友圈', icon: 'fa-camera', bg: 'linear-gradient(145deg,#ff8a9c,#e85772)', badge: 'moments' },
@@ -13394,7 +13512,9 @@ var HOME_APPS = [
   { id: 'letters', name: '信件', icon: 'fa-envelope', bg: 'linear-gradient(145deg,#8f80f5,#6a58dd)' },
   { id: 'together', name: '一起听', icon: 'fa-headphones', bg: 'linear-gradient(145deg,#3cc3d8,#1a98b4)' },
   { id: 'fun', name: '小互动', icon: 'fa-dice', bg: 'linear-gradient(145deg,#ffb057,#f08a1e)' },
-  { id: 'weather', name: '天气', icon: 'fa-cloud-sun', bg: 'linear-gradient(145deg,#54b4f0,#2f7fc4)' },
+  { id: 'weather', name: '天气', icon: 'fa-cloud-sun', bg: 'linear-gradient(145deg,#54b4f0,#2f7fc4)' }
+];
+var HOME_APPS_B = [
   { id: 'anniversary', name: '纪念日', icon: 'fa-calendar-days', bg: 'linear-gradient(145deg,#f8707b,#d9404e)' },
   { id: 'survey', name: '问卷', icon: 'fa-clipboard-list', bg: 'linear-gradient(145deg,#a97cf4,#7b4fd6)' },
   { id: 'notes', name: '记事本', icon: 'fa-pen-nib', bg: 'linear-gradient(145deg,#f0b04b,#d38a1e)' },
@@ -13418,8 +13538,10 @@ function homeAppHTML(a) {
   '</button>';
 }
 function renderHome() {
-  const grid = document.getElementById('homeGrid');
-  if (grid) grid.innerHTML = HOME_APPS.map(homeAppHTML).join('');
+  const g1 = document.getElementById('homeGrid1');
+  if (g1) g1.innerHTML = HOME_APPS_A.map(homeAppHTML).join('');
+  const g2 = document.getElementById('homeGrid2');
+  if (g2) g2.innerHTML = HOME_APPS_B.map(homeAppHTML).join('');
   const dock = document.getElementById('homeDock');
   if (dock) dock.innerHTML = HOME_DOCK.map(homeAppHTML).join('');
   refreshHomeClock();
@@ -13427,7 +13549,17 @@ function renderHome() {
   updateHomeBadges();
   initHomeBattery();
 }
-function homeGoPage(i) {}
+function homeGoPage(i) {
+  const pg = document.getElementById('homePages');
+  if (!pg) return;
+  pg.scrollTo({ left: i * pg.clientWidth, behavior: 'smooth' });
+}
+function unlockHome() {
+  const lock = document.getElementById('hsLock');
+  if (!lock || lock.classList.contains('hidden')) return;
+  lock.classList.add('hidden');
+  setTimeout(function () { lock.style.display = 'none'; }, 400);
+}
 function homeOpenLatest() {
   try {
     const list = getConversations().filter(function (c) { return !c.archived; });
@@ -13448,18 +13580,45 @@ function refreshHomeWidgets() {
     }
     const au = document.getElementById('musicAudio');
     if (hmp) hmp.className = 'fas fa-' + (au && !au.paused ? 'pause' : 'play');
+    let annivText = '今天没有安排';
+    const arr = (appData.settings && appData.settings.anniversaries) || [];
+    let best = null;
+    arr.forEach(function (a) {
+      try {
+        const n = daysUntilAnniv(a.date);
+        if (!best || n < best.n) best = { a: a, n: n };
+      } catch (e) {}
+    });
+    if (best) annivText = best.a.name + (best.n === 0 ? ' · 就是今天' : (' · 还有 ' + best.n + ' 天'));
     const an = document.getElementById('hsAnniv');
-    if (an) {
-      const arr = (appData.settings && appData.settings.anniversaries) || [];
-      let best = null;
-      arr.forEach(function (a) {
+    if (an) an.textContent = annivText;
+    const an2 = document.getElementById('hsAnniv2');
+    if (an2) an2.textContent = annivText;
+    const cn = document.getElementById('hsConvName');
+    const cp = document.getElementById('hsConvPreview');
+    if (cn) {
+      let list = [];
+      try { list = getConversations().filter(function (c) { return !c.archived; }); } catch (e) {}
+      if (list.length) { cn.textContent = list[0].name; cp.textContent = list[0].preview || ''; }
+      else { cn.textContent = '还没有会话'; cp.textContent = ''; }
+    }
+    const tt = document.getElementById('hsTgTitle');
+    const ts = document.getElementById('hsTgSub');
+    if (tt) {
+      if (togetherSession) {
+        tt.textContent = togetherSession.songName || '一起听着';
+        let who = '';
         try {
-          const n = daysUntilAnniv(a.date);
-          if (!best || n < best.n) best = { a: a, n: n };
+          if (togetherSession.chatType === 'group') {
+            const g = (appData.groups || []).find(function (x) { return x.id === togetherSession.chatId; });
+            if (g) who = g.name;
+          } else {
+            const c = (appData.contacts || []).find(function (x) { return x.id === togetherSession.chatId; });
+            if (c) who = c.name;
+          }
         } catch (e) {}
-      });
-      if (best) an.textContent = best.a.name + (best.n === 0 ? ' · 就是今天' : (' · 还有 ' + best.n + ' 天'));
-      else an.textContent = '今天没有安排';
+        ts.textContent = who ? ('和 ' + who + ' 一起听') : '正在一起听';
+      } else { tt.textContent = '还没人在听'; ts.textContent = '点这里发起'; }
     }
   } catch (e) {}
 }
@@ -13496,6 +13655,8 @@ function refreshHomeClock() {
   if (sbt) sbt.textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + wk;
   const gg = document.getElementById('hsGreet');
   if (gg) { const h = d.getHours(); gg.textContent = h < 6 ? '夜深了' : (h < 11 ? '早上好' : (h < 14 ? '中午好' : (h < 18 ? '下午好' : (h < 23 ? '晚上好' : '夜深了')))); }
+  const lt = document.getElementById('hsLockTime'); if (lt) lt.textContent = hh + ':' + mm;
+  const ld = document.getElementById('hsLockDate'); if (ld) ld.textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + wk;
   const dt = document.getElementById('homeDate');
   if (dt) dt.textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
   const g = document.getElementById('homeGreet');
@@ -13554,6 +13715,7 @@ setInterval(function () {
   try {
     refreshHomeClock();
     if (currentPage === 'home') { updateHomeBadges(); refreshHomeWidgets(); }
+    try { if (typeof syncMusicAppTogether === 'function') syncMusicAppTogether(); } catch (e) {}
   } catch (e) {}
 }, 5000);
 setTimeout(function () {
@@ -13564,6 +13726,15 @@ setTimeout(function () {
       const i = pg.clientWidth ? Math.round(pg.scrollLeft / pg.clientWidth) : 0;
       document.querySelectorAll('#homeDots button').forEach(function (b, k) { b.classList.toggle('on', k === i); });
     }, { passive: true });
+    const lock = document.getElementById('hsLock');
+    if (lock) {
+      let ly0 = null;
+      lock.addEventListener('touchstart', function (e) { ly0 = e.touches[0].clientY; }, { passive: true });
+      lock.addEventListener('touchend', function (e) {
+        if (ly0 !== null && e.changedTouches[0].clientY - ly0 < -30) unlockHome();
+        ly0 = null;
+      }, { passive: true });
+    }
   } catch (e) {}
 }, 900);
 
@@ -13669,7 +13840,7 @@ setTimeout(function () {
 
 
 // ==================== 自检 / 诊断（v34.6） ====================
-const SELF_CHECK_VER = '38.1';
+const SELF_CHECK_VER = '38.2';
 const ERR_LOG_KEY = 'vislta_error_log';
 const ERR_LOG_MAX = 80;
 

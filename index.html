@@ -8,8 +8,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Vislta</title>
 <link rel="stylesheet" href="https://fastly.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
-<link rel="stylesheet" href="style.css?v=38.1">
-<link rel="stylesheet" href="perf.css?v=38.1">
+<link rel="stylesheet" href="style.css?v=38.2">
+<link rel="stylesheet" href="perf.css?v=38.2">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#3a7bd5">
 <meta name="mobile-web-app-capable" content="yes">
@@ -53,21 +53,59 @@
           <span id="homeBattery">--%</span>
         </span>
       </div>
-      <div class="hs-hero">
-        <div class="hs-time" id="homeClock">--:--</div>
-        <div class="hs-meta">
-          <div class="hs-greet-badge"><i class="fas fa-moon"></i><span id="hsGreet">晚上好</span></div>
-          <div class="hs-motto">我在。</div>
+      <div class="hs-pages" id="homePages">
+        <div class="hspage">
+          <div class="hs-hero">
+            <div class="hs-time" id="homeClock">--:--</div>
+            <div class="hs-meta">
+              <div class="hs-greet-badge"><i class="fas fa-moon"></i><span id="hsGreet">晚上好</span></div>
+              <div class="hs-motto">我在。</div>
+            </div>
+          </div>
+          <div class="hs-note"><i class="fas fa-star" style="font-size:9px;"></i><span id="hsAnniv">今天没有安排</span></div>
+          <button class="hs-mini" onclick="homeOpen('music')">
+            <span class="hs-mini-ic"><i class="fas fa-music"></i></span>
+            <span class="hs-mini-info"><span class="hs-mini-t" id="wgSong">还没在听歌</span><span class="hs-mini-s" id="wgArtist">点开播放器选一首</span></span>
+            <span class="hs-mini-play" onclick="event.stopPropagation();toggleMusicPlay()"><i class="fas fa-play" id="hsMiniPlay"></i></span>
+          </button>
+          <div class="hs-grid" id="homeGrid1"></div>
+        </div>
+        <div class="hspage">
+          <div class="hspage-title">全部应用</div>
+          <div class="hs-grid hs-grid-top" id="homeGrid2"></div>
+        </div>
+        <div class="hspage">
+          <div class="hspage-title">小工具</div>
+          <button class="hs-card" onclick="homeOpenLatest()">
+            <span class="hs-card-k">最近会话</span>
+            <span class="hs-card-t" id="hsConvName">还没有会话</span>
+            <span class="hs-card-s" id="hsConvPreview"></span>
+          </button>
+          <button class="hs-card" onclick="homeOpen('together')">
+            <span class="hs-card-k">一起听</span>
+            <span class="hs-card-t" id="hsTgTitle">还没人在听</span>
+            <span class="hs-card-s" id="hsTgSub">点这里发起</span>
+          </button>
+          <button class="hs-card" onclick="homeOpen('anniversary')">
+            <span class="hs-card-k">纪念日</span>
+            <span class="hs-card-t" id="hsAnniv2">今天没有安排</span>
+            <span class="hs-card-s">点开看看</span>
+          </button>
         </div>
       </div>
-      <div class="hs-note"><i class="fas fa-star" style="font-size:9px;"></i><span id="hsAnniv">今天没有安排</span></div>
-      <button class="hs-mini" onclick="homeOpen('music')">
-        <span class="hs-mini-ic"><i class="fas fa-music"></i></span>
-        <span class="hs-mini-info"><span class="hs-mini-t" id="wgSong">还没在听歌</span><span class="hs-mini-s" id="wgArtist">点开播放器选一首</span></span>
-        <span class="hs-mini-play" onclick="event.stopPropagation();toggleMusicPlay()"><i class="fas fa-play" id="hsMiniPlay"></i></span>
-      </button>
-      <div class="hs-grid" id="homeGrid"></div>
+      <div class="hs-dots" id="homeDots">
+        <button class="on" onclick="homeGoPage(0)" aria-label="第 1 页"></button>
+        <button onclick="homeGoPage(1)" aria-label="第 2 页"></button>
+        <button onclick="homeGoPage(2)" aria-label="第 3 页"></button>
+      </div>
       <nav class="hs-dock" id="homeDock" aria-label="常用应用"></nav>
+      <!-- 锁屏 -->
+      <div class="hs-lock" id="hsLock" onclick="unlockHome()">
+        <div class="hs-lock-date" id="hsLockDate">--月--日</div>
+        <div class="hs-lock-time" id="hsLockTime">--:--</div>
+        <div class="hs-lock-note">我在。</div>
+        <div class="hs-lock-hint"><i class="fas fa-chevron-up"></i> 点击或上滑解锁</div>
+      </div>
     </div>
     <!-- 聊天页面 -->
     <div class="page" id="chatPage">
@@ -1433,7 +1471,7 @@
   <div class="mapp-top">
     <button class="mapp-tbtn" onclick="closeMusicApp()" aria-label="返回"><i class="fas fa-chevron-down"></i></button>
     <div class="mapp-head"><div class="mapp-title" id="mapTitle">还没选歌</div><div class="mapp-artist" id="mapArtist">—</div></div>
-    <button class="mapp-tbtn" onclick="showToast('歌词暂缺，静听就好')" aria-label="更多"><i class="fas fa-ellipsis-h"></i></button>
+    <button class="mapp-tbtn" onclick="openMusicAppTogether()" aria-label="一起听"><i class="fas fa-headphones"></i></button>
   </div>
   <div class="mapp-body">
     <div class="mapp-disc-wrap">
@@ -1460,6 +1498,33 @@
     <button class="mapp-fbtn" onclick="musicAppLike()"><i class="far fa-heart" id="mapHeart"></i></button>
     <button class="mapp-fbtn" onclick="toggleMusicAppList()"><i class="fas fa-music"></i></button>
     <button class="mapp-fbtn" onclick="closeMusicApp();openMusicSheet()"><i class="fas fa-sliders"></i></button>
+  </div>
+  <div class="map-together" id="mapTogether">
+    <div class="map-tg-top">
+      <button class="mapp-tbtn" onclick="closeMusicAppTogether()" aria-label="返回"><i class="fas fa-chevron-left"></i></button>
+      <div class="map-tg-heading">一起听</div>
+      <span style="width:40px;"></span>
+    </div>
+    <div class="map-tg-main" id="mapTgMain">
+      <div class="map-tg-people"><div class="map-tg-av" id="mapTgMe"></div><i class="fas fa-link" style="font-size:12px;opacity:.5;"></i><div class="map-tg-av" id="mapTgPeer"></div></div>
+      <div class="map-tg-disc"><i class="fas fa-headphones"></i></div>
+      <div class="map-tg-name" id="mapTgName">—</div>
+      <div class="map-tg-artist" id="mapTgArtist"></div>
+      <div class="map-tg-peerline" id="mapTgPeerLine"></div>
+      <div class="map-tg-progress"><span id="mapTgCur">0:00</span><input id="mapTgSeek" type="range" min="0" max="1000" value="0" oninput="musicAppTgSeek(this.value)"><span id="mapTgDur">--:--</span></div>
+      <div class="map-tg-ctrl">
+        <button class="map-tg-btn" onclick="togetherSwitchAsk()"><i class="fas fa-arrows-rotate"></i> 换歌</button>
+        <button class="map-tg-btn primary" id="mapTgPlay" onclick="toggleTogetherPlay()"><i class="fas fa-pause"></i></button>
+        <button class="map-tg-btn danger" onclick="endTogether()">结束</button>
+      </div>
+    </div>
+    <div class="map-tg-empty" id="mapTgEmpty" style="display:none;">
+      <div class="map-tg-empty-ic"><i class="fas fa-headphones"></i></div>
+      <div class="map-tg-empty-t">还没有一起听</div>
+      <div class="map-tg-empty-s">选一个人，从歌单里挑一首发过去</div>
+      <div class="map-tg-contacts" id="mapTgContacts"></div>
+      <div class="map-tg-songs" id="mapTgSongs" style="display:none;"></div>
+    </div>
   </div>
   <div class="mapp-list" id="mapList">
     <div class="mapp-list-head"><span>播放列表</span><button onclick="toggleMusicAppList()"><i class="fas fa-times"></i></button></div>
@@ -1546,6 +1611,6 @@
   <span id="tgMiniTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52vw;">一起听</span>
   <button onclick="event.stopPropagation();toggleTogetherPlay()" style="border:none;background:rgba(255,255,255,.18);color:#fff;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;"><i id="tgMiniIcon" class="fas fa-pause"></i></button>
 </div>
-<script src="app.js?v=38.1"></script>
+<script src="app.js?v=38.2"></script>
 </body>
 </html>
