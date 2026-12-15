@@ -13840,7 +13840,7 @@ setTimeout(function () {
 
 
 // ==================== 自检 / 诊断（v34.6） ====================
-const SELF_CHECK_VER = '38.2';
+const SELF_CHECK_VER = '39.0';
 const ERR_LOG_KEY = 'vislta_error_log';
 const ERR_LOG_MAX = 80;
 
