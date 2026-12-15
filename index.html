@@ -8,8 +8,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Vislta</title>
 <link rel="stylesheet" href="https://fastly.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
-<link rel="stylesheet" href="style.css?v=36.4">
-<link rel="stylesheet" href="perf.css?v=36.4">
+<link rel="stylesheet" href="style.css?v=37.0">
+<link rel="stylesheet" href="perf.css?v=37.0">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#3a7bd5">
 <meta name="mobile-web-app-capable" content="yes">
@@ -40,9 +40,25 @@
 <div id="app">
   <!-- 页面容器 -->
   <div class="page-container" id="pageContainer">
-    
+    <!-- 小手机桌面 -->
+    <div class="page active" id="homePage">
+      <div class="home-status">
+        <div class="home-clock" id="homeClock">--:--</div>
+        <div class="home-right">
+          <span id="homeDate"></span>
+          <i class="fas fa-wifi" style="opacity:.8;"></i>
+          <span id="homeBattery">--%</span>
+        </div>
+      </div>
+      <div class="home-hero">
+        <div class="home-greet" id="homeGreet">你好</div>
+        <div class="home-sub">今天也在这儿</div>
+      </div>
+      <div class="home-grid" id="homeGrid"></div>
+      <div class="home-dock" id="homeDock"></div>
+    </div>
     <!-- 聊天页面 -->
-    <div class="page active" id="chatPage">
+    <div class="page" id="chatPage">
       <!-- 会话侧边栏 -->
       <div class="conversation-sidebar" id="conversationSidebar">
         <div class="sidebar-header">
@@ -199,6 +215,14 @@
       <div class="settings-list" id="settingsList">
       <div class="settings-group">
         <div class="settings-group-title">显示</div>
+        <div class="setting-item" onclick="toggleDesktopMode()">
+          <div class="setting-icon"><i class="fas fa-mobile-alt"></i></div>
+          <div class="setting-content">
+            <div class="setting-label">桌面模式</div>
+            <div class="setting-desc">手机桌面当首页；关掉回到原来的五个标签</div>
+          </div>
+          <div class="setting-value" id="desktopModeState" style="font-size:12px;color:var(--text-tertiary);">开</div>
+        </div>
         <div class="setting-item" onclick="toggleFullscreen()">
           <div class="setting-icon"><i class="fas fa-expand"></i></div>
           <div class="setting-content">
@@ -1305,7 +1329,11 @@
   
   <!-- 底部Tab栏 -->
   <div class="tabbar">
-    <div class="tab-item active" data-page="chat">
+    <div class="tab-item active" data-page="home">
+      <i class="fas fa-mobile-alt"></i>
+      <span>桌面</span>
+    </div>
+    <div class="tab-item" data-page="chat">
       <i class="fas fa-comment-dots"></i>
       <span>聊天</span>
     </div>
@@ -1468,6 +1496,6 @@
   <span id="tgMiniTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52vw;">一起听</span>
   <button onclick="event.stopPropagation();toggleTogetherPlay()" style="border:none;background:rgba(255,255,255,.18);color:#fff;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;"><i id="tgMiniIcon" class="fas fa-pause"></i></button>
 </div>
-<script src="app.js?v=36.4"></script>
+<script src="app.js?v=37.0"></script>
 </body>
 </html>
