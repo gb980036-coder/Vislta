@@ -13357,18 +13357,22 @@ function updateHomeBadges() {
 }
 function applyDesktopModeUI() {
   const on = appData.settings.desktopMode !== false;
-  const tab = document.querySelector('.tab-item[data-page="home"]');
-  if (tab) tab.style.display = on ? '' : 'none';
+  const bar = document.querySelector('.tabbar');
+  if (bar) bar.style.display = on ? 'none' : '';
+  const ind = document.getElementById('homeIndicator');
+  if (ind) ind.style.display = on ? 'block' : 'none';
   const st = document.getElementById('desktopModeState');
   if (st) st.textContent = on ? '开' : '关';
   if (!on && currentPage === 'home') switchPage('chat');
+  if (on && currentPage !== 'home' && currentPage !== 'chat' && currentPage !== 'contacts' && currentPage !== 'moments' && currentPage !== 'letters' && currentPage !== 'settings') switchPage('home');
 }
+function backToHome() { if (currentPage !== 'home') switchPage('home'); }
 function toggleDesktopMode() {
   appData.settings.desktopMode = (appData.settings.desktopMode === false);
   saveData();
   applyDesktopModeUI();
   if (appData.settings.desktopMode) switchPage('home');
-  showToast(appData.settings.desktopMode ? '桌面模式：开' : '桌面模式：关，已回旧界面');
+  showToast(appData.settings.desktopMode ? '手机模式：开' : '手机模式：关，已回旧界面');
 }
 setInterval(function () {
   try {
@@ -13482,7 +13486,7 @@ setTimeout(function () {
 
 
 // ==================== 自检 / 诊断（v34.6） ====================
-const SELF_CHECK_VER = '37.0';
+const SELF_CHECK_VER = '37.1';
 const ERR_LOG_KEY = 'vislta_error_log';
 const ERR_LOG_MAX = 80;
 
