@@ -8,8 +8,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Vislta</title>
 <link rel="stylesheet" href="https://fastly.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
-<link rel="stylesheet" href="style.css?v=37.1">
-<link rel="stylesheet" href="perf.css?v=37.1">
+<link rel="stylesheet" href="style.css?v=37.2">
+<link rel="stylesheet" href="perf.css?v=37.2">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#3a7bd5">
 <meta name="mobile-web-app-capable" content="yes">
@@ -40,22 +40,64 @@
 <div id="app">
   <!-- 页面容器 -->
   <div class="page-container" id="pageContainer">
-    <!-- 小手机桌面 -->
+    <!-- 小手机主屏 -->
     <div class="page active" id="homePage">
-      <div class="home-status">
-        <div class="home-clock" id="homeClock">--:--</div>
-        <div class="home-right">
-          <span id="homeDate"></span>
-          <i class="fas fa-wifi" style="opacity:.8;"></i>
-          <span id="homeBattery">--%</span>
+      <div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
+      <div class="island" aria-hidden="true"></div>
+      <div class="home-statusbar" aria-hidden="true">
+        <span id="homeSbTime">--:--</span>
+        <span class="sb-right">
+          <svg viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+          <svg viewBox="0 0 16 12" fill="currentColor"><path d="M8 2.2c2.3 0 4.4.9 6 2.4l1.3-1.4A10.4 10.4 0 0 0 8 .3 10.4 10.4 0 0 0 .7 3.2L2 4.6a8.5 8.5 0 0 1 6-2.4zm0 3.7c1.3 0 2.5.5 3.4 1.3l1.3-1.4A6.8 6.8 0 0 0 8 4a6.8 6.8 0 0 0-4.7 1.8l1.3 1.4C5.5 6.4 6.7 5.9 8 5.9zm0 3.6a1.3 1.3 0 1 0 0 2.5 1.3 1.3 0 0 0 0-2.5z"/></svg>
+          <span id="homeBattery" style="font-size:11px;font-weight:600;">--%</span>
+        </span>
+      </div>
+      <div class="home-clock">
+        <div class="kicker">VISLTA</div>
+        <div class="divider"></div>
+        <div class="time" id="homeClock">--:--</div>
+        <div class="date" id="homeDate"></div>
+        <div class="motto">我在。</div>
+      </div>
+      <div class="home-pages" id="homePages">
+        <div class="hpage">
+          <div class="widgets">
+            <button class="widget" onclick="homeOpen('anniversary')">
+              <span class="w-k">Today</span>
+              <span class="w-big" id="wgDay">--</span>
+              <span class="w-t" id="wgEvent">今天没有安排</span>
+              <span class="w-s" id="wgEventSub"></span>
+            </button>
+            <button class="widget" onclick="homeOpen('music')">
+              <span class="w-k">Now Playing</span>
+              <span class="w-t" id="wgSong" style="margin-top:6px">—</span>
+              <span class="w-s" id="wgArtist"></span>
+              <span class="bar"><i id="wgProg" style="width:0"></i></span>
+            </button>
+            <button class="widget wide" onclick="homeOpenLatest()">
+              <span class="w-k">最近会话</span>
+              <span class="w-t" id="wgConv" style="margin-top:4px">还没有会话</span>
+              <span class="w-s" id="wgConvSub"></span>
+            </button>
+          </div>
+          <div class="grid" id="homeGrid1"></div>
+        </div>
+        <div class="hpage">
+          <div class="widgets">
+            <button class="widget wide" onclick="homeOpen('together')">
+              <span class="w-k">一起听</span>
+              <span class="w-t" id="wgTg" style="margin-top:4px">还没人在听</span>
+              <span class="w-s" id="wgTgSub">点这里发起</span>
+            </button>
+          </div>
+          <div class="grid" id="homeGrid2"></div>
         </div>
       </div>
-      <div class="home-hero">
-        <div class="home-greet" id="homeGreet">你好</div>
-        <div class="home-sub">今天也在这儿</div>
+      <div class="page-dots" id="homeDots">
+        <button class="on" onclick="homeGoPage(0)" aria-label="第 1 页"></button>
+        <button onclick="homeGoPage(1)" aria-label="第 2 页"></button>
       </div>
-      <div class="home-grid" id="homeGrid"></div>
-      <div class="home-dock" id="homeDock"></div>
+      <nav class="home-dock" id="homeDock" aria-label="常用应用"></nav>
     </div>
     <!-- 聊天页面 -->
     <div class="page" id="chatPage">
@@ -1329,7 +1371,7 @@
   
   <div id="homeIndicator" onclick="backToHome()"></div>
   <!-- 底部Tab栏 -->
-  <div class="tabbar">
+  <div class="tabbar" style="display:none;">
     <div class="tab-item active" data-page="chat">
       <i class="fas fa-comment-dots"></i>
       <span>聊天</span>
@@ -1493,6 +1535,6 @@
   <span id="tgMiniTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52vw;">一起听</span>
   <button onclick="event.stopPropagation();toggleTogetherPlay()" style="border:none;background:rgba(255,255,255,.18);color:#fff;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;"><i id="tgMiniIcon" class="fas fa-pause"></i></button>
 </div>
-<script src="app.js?v=37.1"></script>
+<script src="app.js?v=37.2"></script>
 </body>
 </html>
