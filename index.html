@@ -8,8 +8,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Vislta</title>
 <link rel="stylesheet" href="https://fastly.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
-<link rel="stylesheet" href="style.css?v=39.0">
-<link rel="stylesheet" href="perf.css?v=39.0">
+<link rel="stylesheet" href="style.css?v=40.0">
+<link rel="stylesheet" href="perf.css?v=40.0">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#3a7bd5">
 <meta name="mobile-web-app-capable" content="yes">
@@ -62,12 +62,21 @@
               <div class="hs-motto">我在。</div>
             </div>
           </div>
-          <div class="hs-note"><i class="fas fa-star" style="font-size:9px;"></i><span id="hsAnniv">今天没有安排</span></div>
-          <button class="hs-mini" onclick="homeOpen('music')">
-            <span class="hs-mini-ic"><i class="fas fa-music"></i></span>
-            <span class="hs-mini-info"><span class="hs-mini-t" id="wgSong">还没在听歌</span><span class="hs-mini-s" id="wgArtist">点开播放器选一首</span></span>
-            <span class="hs-mini-play" onclick="event.stopPropagation();toggleMusicPlay()"><i class="fas fa-play" id="hsMiniPlay"></i></span>
-          </button>
+          <button class="hs-search" onclick="openGlobalSearch()"><i class="fas fa-search"></i><span>搜索聊天、联系人、信件…</span></button>
+          <div class="hs-widgets">
+            <button class="hs-today" onclick="homeOpen('anniversary')">
+              <span class="hs-today-k">TODAY</span>
+              <span class="hs-today-d" id="hsTodayDay">--</span>
+              <span class="hs-today-n" id="hsAnniv">今天没有安排</span>
+            </button>
+            <button class="hs-now" onclick="homeOpen('music')">
+              <span class="hs-now-k">NOW PLAYING</span>
+              <span class="hs-now-t" id="wgSong">还没在听歌</span>
+              <span class="hs-now-s" id="wgArtist">点开播放器选一首</span>
+              <span class="hs-now-play" onclick="event.stopPropagation();toggleMusicPlay()"><i class="fas fa-play" id="hsMiniPlay"></i></span>
+            </button>
+          </div>
+          <div class="hs-lyric" id="homeLyric" style="display:none;"><i class="fas fa-music"></i><span id="homeLyricText"></span></div>
           <div class="hs-grid" id="homeGrid1"></div>
         </div>
         <div class="hspage">
@@ -272,6 +281,14 @@
             <div class="setting-desc">手机模式：全屏桌面、无底部标签；关掉就是原来的五标签界面</div>
           </div>
           <div class="setting-value" id="desktopModeState" style="font-size:12px;color:var(--text-tertiary);">开</div>
+        </div>
+        <div class="setting-item" onclick="openPhoneThemeModal()">
+          <div class="setting-icon"><i class="fas fa-palette"></i></div>
+          <div class="setting-content">
+            <div class="setting-label">手机模式主题</div>
+            <div class="setting-desc">壁纸、主色、深浅色、图标圆角、雪花、时钟、字号</div>
+          </div>
+          <i class="fas fa-chevron-right setting-arrow"></i>
         </div>
         <div class="setting-item" onclick="toggleFullscreen()">
           <div class="setting-icon"><i class="fas fa-expand"></i></div>
@@ -1378,6 +1395,11 @@
   </div>
   
   <div id="homeIndicator" onclick="backToHome()"></div>
+  <div id="navBar3" class="navbar3" aria-label="系统导航">
+    <button class="nav3-btn" onclick="navBack()" aria-label="返回"><i class="fas fa-chevron-left"></i></button>
+    <button class="nav3-btn" onclick="navHome()" aria-label="主页"><i class="fas fa-house"></i></button>
+    <button class="nav3-btn" onclick="openRecents()" aria-label="多任务"><i class="fas fa-bars"></i></button>
+  </div>
   <!-- 底部Tab栏 -->
   <div class="tabbar" style="display:none;">
     <div class="tab-item active" data-page="chat">
@@ -1582,26 +1604,30 @@
 
 <!-- v35.1 一起听面板 -->
 <div id="togetherMask" onclick="minimizeTogether()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.18);z-index:9190;"></div>
-<div id="togetherPanel" style="position:fixed;left:50%;bottom:0;transform:translate(-50%,110%);transition:transform .3s cubic-bezier(.2,.8,.2,1);width:min(480px,100vw);background:var(--bg-secondary,#fff);border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.3);z-index:9200;padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px;">
-  <div class="tg-head"><span><i class="fas fa-headphones"></i> 一起听</span><span style="display:flex;gap:14px;align-items:center;"><i class="fas fa-chevron-down" style="color:var(--text-tertiary);cursor:pointer;" onclick="minimizeTogether()"></i><i class="fas fa-times" style="color:var(--text-tertiary);cursor:pointer;" onclick="closeTogetherPanel()"></i></span></div>
+<div id="togetherPanel" class="tgf">
+  <div class="tgf-top">
+    <button class="tgf-icon" onclick="minimizeTogether()" aria-label="收起"><i class="fas fa-chevron-down"></i></button>
+    <div class="tgf-meta" id="tgMeta">相距 -- 公里 · 一起听了 0 小时 0 分钟</div>
+    <button class="tgf-icon" onclick="toggleTogetherChat()" aria-label="聊天"><i class="fas fa-comment-dots"></i></button>
+  </div>
   <div class="tg-people"><div id="tgMeAv"></div><div class="tg-link"><i class="fas fa-wave-square"></i></div><div id="tgPeerAv"></div></div>
-  <div class="tg-hero">
-    <div class="tg-cover big"><i class="fas fa-music"></i></div>
-    <div style="flex:1;min-width:0;">
-      <div class="tg-name" id="tgTitle">还没开始</div>
-      <div class="tg-sub" id="tgArtist"></div>
+  <div class="tgf-body">
+    <div class="tgf-disc"><i class="fas fa-music"></i></div>
+    <div class="tgf-lyric" id="tgLyric">歌词暂缺</div>
+    <div class="tgf-title" id="tgTitle">还没开始</div>
+    <div class="tgf-artist" id="tgArtist"></div>
+    <div class="tgf-progress"><span id="tgCur">0:00</span><input id="tgSeek" type="range" min="0" max="1000" value="0" oninput="seekTogether(this.value)"><span id="tgDur">--:--</span></div>
+    <div class="tg-note" id="tgNote">在另一边听着</div>
+    <div class="tg-ctrl">
+      <button class="tg-btn" onclick="togetherSwitchAsk()"><i class="fas fa-arrows-rotate"></i> 换歌</button>
+      <button class="tg-btn primary" id="tgPlayBtn" style="flex:0 0 56px;height:48px;" onclick="toggleTogetherPlay()"><i class="fas fa-pause"></i></button>
+      <button class="tg-btn danger" onclick="endTogether()">结束</button>
     </div>
   </div>
-  <div class="tg-progress">
-    <span id="tgCur">0:00</span>
-    <input id="tgSeek" type="range" min="0" max="1000" value="0" oninput="seekTogether(this.value)">
-    <span id="tgDur">--:--</span>
-  </div>
-  <div class="tg-note" id="tgNote">在另一边听着</div>
-  <div class="tg-ctrl">
-    <button class="tg-btn" onclick="togetherSwitchAsk()"><i class="fas fa-arrows-rotate"></i> 换歌</button>
-    <button class="tg-btn primary" id="tgPlayBtn" style="flex:0 0 56px;height:48px;" onclick="toggleTogetherPlay()"><i class="fas fa-pause"></i></button>
-    <button class="tg-btn danger" onclick="endTogether()">结束</button>
+  <div class="tgf-chat" id="tgChat">
+    <div class="tgf-chat-head"><span>一起听 · 聊两句</span><button onclick="toggleTogetherChat()"><i class="fas fa-times"></i></button></div>
+    <div class="tgf-chat-list" id="tgChatList"></div>
+    <div class="tgf-chat-bar"><input id="tgChatInput" placeholder="说点什么…"><button onclick="tgChatSend()">发送</button></div>
   </div>
   <div id="togetherAudioBox" style="display:none;"></div>
 </div>
@@ -1611,6 +1637,6 @@
   <span id="tgMiniTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52vw;">一起听</span>
   <button onclick="event.stopPropagation();toggleTogetherPlay()" style="border:none;background:rgba(255,255,255,.18);color:#fff;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;"><i id="tgMiniIcon" class="fas fa-pause"></i></button>
 </div>
-<script src="app.js?v=39.0"></script>
+<script src="app.js?v=40.0"></script>
 </body>
 </html>

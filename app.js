@@ -2679,6 +2679,7 @@ function formatLastMsg(msg) {
   if (msg.type === 'weather') return '[天气] ' + ((msg.weather && msg.weather.city) || '');
   if (msg.type === 'together_invite') return '[一起听]';
   if (msg.type === 'together_summary') return '[一起听] 结束了';
+  if (msg.type === 'game') return '[小游戏] ' + ((msg.game && msg.game.name) || '玩了一局');
   if (msg.content && msg.content.length > 20) {
     return msg.content.substring(0, 20) + '...';
   }
@@ -3321,6 +3322,9 @@ function renderMessageBubble(msg, idx) {
   }
   if (msg.type === 'together_summary') {
     return renderTogetherSummaryBubble(msg);
+  }
+  if (msg.type === 'game') {
+    return renderGameBubble(msg);
   }
   return `<div class="bubble">${escapeHtml(msg.content)}</div>`;
 }
@@ -5054,7 +5058,7 @@ function closeMusicApp() {
   const list = document.getElementById('mapList');
   if (list) list.classList.remove('open');
   setTimeout(function () { if (!el.classList.contains('open')) el.style.display = 'none'; }, 300);
-  if (!appData.settings.musicFabHidden) {
+  if (!appData.settings.musicFabHidden && appData.settings.desktopMode === false) {
     const fab = document.getElementById('musicFab');
     if (fab) fab.style.display = 'flex';
   }
@@ -5183,7 +5187,7 @@ function closeMusicSheet() {
   const mask = document.getElementById('musicMask');
   if (panel) panel.style.transform = 'translate(-50%,105%)';
   if (mask) setTimeout(function () { mask.style.display = 'none'; }, 320);
-  if (!appData.settings.musicFabHidden) {
+  if (!appData.settings.musicFabHidden && appData.settings.desktopMode === false) {
     const fab = document.getElementById('musicFab');
     if (fab) fab.style.display = 'flex';
   }
@@ -9684,6 +9688,7 @@ function msgNotifyPreview(msg) {
   if (msg.type === 'weather') return '[天气]';
   if (msg.type === 'together_invite') return '[一起听]';
   if (msg.type === 'together_summary') return '[一起听] 结束了';
+  if (msg.type === 'game') return '[小游戏] ' + ((msg.game && msg.game.name) || '玩了一局');
   return msg.content || '';
 }
 
@@ -13511,7 +13516,7 @@ var HOME_APPS_A = [
   { id: 'music', name: '音乐', icon: 'fa-music', bg: 'linear-gradient(145deg,#b378f6,#8350e0)' },
   { id: 'letters', name: '信件', icon: 'fa-envelope', bg: 'linear-gradient(145deg,#8f80f5,#6a58dd)' },
   { id: 'together', name: '一起听', icon: 'fa-headphones', bg: 'linear-gradient(145deg,#3cc3d8,#1a98b4)' },
-  { id: 'fun', name: '小互动', icon: 'fa-dice', bg: 'linear-gradient(145deg,#ffb057,#f08a1e)' },
+  { id: 'fun', name: '小游戏', icon: 'fa-dice', bg: 'linear-gradient(145deg,#ffb057,#f08a1e)' },
   { id: 'weather', name: '天气', icon: 'fa-cloud-sun', bg: 'linear-gradient(145deg,#54b4f0,#2f7fc4)' }
 ];
 var HOME_APPS_B = [
@@ -13522,7 +13527,9 @@ var HOME_APPS_B = [
   { id: 'wallet', name: '钱包', icon: 'fa-wallet', bg: 'linear-gradient(145deg,#43bb85,#23905f)' },
   { id: 'selfcheck', name: '自检', icon: 'fa-stethoscope', bg: 'linear-gradient(145deg,#7b8da3,#526074)' },
   { id: 'backup', name: '数据备份', icon: 'fa-database', bg: 'linear-gradient(145deg,#9b7a5e,#7a5b41)' },
-  { id: 'settings', name: '设置', icon: 'fa-cog', bg: 'linear-gradient(145deg,#8b98a9,#5f6d7f)' }
+  { id: 'settings', name: '设置', icon: 'fa-cog', bg: 'linear-gradient(145deg,#8b98a9,#5f6d7f)' },
+  { id: 'calllog', name: '通话', icon: 'fa-phone', bg: 'linear-gradient(145deg,#58c48f,#2c9c68)' },
+  { id: 'gamehist', name: '战绩', icon: 'fa-trophy', bg: 'linear-gradient(145deg,#e6b34c,#c08a1f)' }
 ];
 var HOME_DOCK = [
   { id: 'chat', name: '聊天', icon: 'fa-comment-dots', bg: 'linear-gradient(145deg,#5b93f7,#3f6fe0)', badge: 'chat' },
@@ -13621,6 +13628,7 @@ function refreshHomeWidgets() {
       } else { tt.textContent = '还没人在听'; ts.textContent = '点这里发起'; }
     }
   } catch (e) {}
+  try { updateHomeLyric(); } catch (e) {}
 }
 function homeOpen(id) {
   if (id === 'chat') { switchPage('chat'); return; }
@@ -13642,6 +13650,8 @@ function homeOpen(id) {
   if (id === 'wallet') { switchPage('settings'); openPanelById('walletCollapsible'); return; }
   if (id === 'backup') { switchPage('settings'); openPanelById('backupCollapsible'); return; }
   if (id === 'selfcheck') { runSelfCheck(); return; }
+  if (id === 'calllog') { openCallLogModal(); return; }
+  if (id === 'gamehist') { openGameHistoryModal(); return; }
 }
 function refreshHomeClock() {
   const c = document.getElementById('homeClock');
@@ -13653,6 +13663,8 @@ function refreshHomeClock() {
   const sbt = document.getElementById('homeDateTop');
   const wk = ['周日','周一','周二','周三','周四','周五','周六'][d.getDay()];
   if (sbt) sbt.textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + wk;
+  const tdDay = document.getElementById('hsTodayDay');
+  if (tdDay) tdDay.textContent = d.getDate();
   const gg = document.getElementById('hsGreet');
   if (gg) { const h = d.getHours(); gg.textContent = h < 6 ? '夜深了' : (h < 11 ? '早上好' : (h < 14 ? '中午好' : (h < 18 ? '下午好' : (h < 23 ? '晚上好' : '夜深了')))); }
   const lt = document.getElementById('hsLockTime'); if (lt) lt.textContent = hh + ':' + mm;
@@ -13700,6 +13712,15 @@ function applyDesktopModeUI() {
   if (ind) ind.style.display = on ? 'block' : 'none';
   const st = document.getElementById('desktopModeState');
   if (st) st.textContent = on ? '开' : '关';
+  document.body.classList.toggle('phone-mode', on);
+  const nav3 = document.getElementById('navBar3');
+  if (nav3) nav3.style.display = on ? 'flex' : 'none';
+  const fab = document.getElementById('musicFab');
+  if (fab) {
+    if (on) fab.style.display = 'none';
+    else if (!appData.settings.musicFabHidden) fab.style.display = 'flex';
+  }
+  try { if (typeof applyPhoneTheme === 'function') applyPhoneTheme(); } catch (e) {}
   if (!on && currentPage === 'home') switchPage('chat');
   if (on && currentPage !== 'home' && currentPage !== 'chat' && currentPage !== 'contacts' && currentPage !== 'moments' && currentPage !== 'letters' && currentPage !== 'settings') switchPage('home');
 }
@@ -13840,7 +13861,7 @@ setTimeout(function () {
 
 
 // ==================== 自检 / 诊断（v34.6） ====================
-const SELF_CHECK_VER = '39.0';
+const SELF_CHECK_VER = '40.0';
 const ERR_LOG_KEY = 'vislta_error_log';
 const ERR_LOG_MAX = 80;
 
@@ -14060,3 +14081,747 @@ function copySelfCheckReport() {
 }
 
 installErrorTrap();
+
+
+// ==================== v40.0：手机主题 ====================
+var HS_COLORS = { blue: '#4f7df3', purple: '#8b6df2', pink: '#ef6f9b', green: '#2eb98a', yellow: '#e8a420' };
+function getPhoneTheme() {
+  if (!appData.settings.phoneTheme || typeof appData.settings.phoneTheme !== 'object') appData.settings.phoneTheme = {};
+  var t = appData.settings.phoneTheme;
+  if (!t.wall) t.wall = 'snow';
+  if (!t.color) t.color = 'blue';
+  if (typeof t.dark !== 'boolean') t.dark = false;
+  if (!t.radius) t.radius = 'round';
+  if (typeof t.snow !== 'boolean') t.snow = true;
+  if (!t.clock) t.clock = 'thin';
+  if (!t.font) t.font = 'm';
+  if (typeof t.lyric !== 'boolean') t.lyric = true;
+  return t;
+}
+function applyPhoneTheme() {
+  var hp = document.getElementById('homePage');
+  if (!hp) return;
+  var t = getPhoneTheme();
+  hp.dataset.wall = t.wall || 'snow';
+  hp.dataset.hsradius = t.radius || 'round';
+  hp.dataset.hsclock = t.clock || 'thin';
+  hp.dataset.hsdark = t.dark ? '1' : '0';
+  hp.classList.toggle('hs-nosnow', !t.snow);
+  hp.style.setProperty('--hsc', HS_COLORS[t.color] || HS_COLORS.blue);
+  if (t.wall === 'custom' && t.customWall) {
+    hp.style.setProperty('--hs-wall-img', 'url("' + t.customWall + '")');
+  }
+  document.body.classList.remove('fs-s', 'fs-m', 'fs-l');
+  document.body.classList.add('fs-' + (t.font || 'm'));
+}
+function setPhoneTheme(k, v) {
+  var t = getPhoneTheme();
+  t[k] = v;
+  saveData();
+  applyPhoneTheme();
+  if (document.getElementById('ptBody')) renderPhoneThemeBodyInto();
+}
+function openPhoneThemeModal() {
+  window.currentModalId = showModal('手机模式主题', '<div id="ptBody"></div>', '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>');
+  renderPhoneThemeBodyInto();
+}
+function renderPhoneThemeBodyInto() {
+  var box = document.getElementById('ptBody');
+  if (!box) return;
+  var t = getPhoneTheme();
+  var wallChips = [['snow', '霜白晨雾'], ['white', '纯白'], ['pink', '暖粉'], ['star', '深蓝星空']].map(function (x) {
+    return '<button class="pt-chip' + (t.wall === x[0] ? ' on' : '') + '" onclick="setPhoneTheme(\'wall\',\'' + x[0] + '\')">' + x[1] + '</button>';
+  }).join('');
+  var colorSw = [['blue', '#4f7df3'], ['purple', '#8b6df2'], ['pink', '#ef6f9b'], ['green', '#2eb98a'], ['yellow', '#e8a420']].map(function (c) {
+    return '<button class="pt-swatch' + (t.color === c[0] ? ' on' : '') + '" style="background:' + c[1] + '" onclick="setPhoneTheme(\'color\',\'' + c[0] + '\')"></button>';
+  }).join('');
+  var radiusChips = [['round', '圆角'], ['square', '方形'], ['circle', '圆形']].map(function (x) {
+    return '<button class="pt-chip' + (t.radius === x[0] ? ' on' : '') + '" onclick="setPhoneTheme(\'radius\',\'' + x[0] + '\')">' + x[1] + '</button>';
+  }).join('');
+  var clockChips = [['thin', '细体大字'], ['normal', '普通']].map(function (x) {
+    return '<button class="pt-chip' + (t.clock === x[0] ? ' on' : '') + '" onclick="setPhoneTheme(\'clock\',\'' + x[0] + '\')">' + x[1] + '</button>';
+  }).join('');
+  var fontChips = [['s', '小'], ['m', '中'], ['l', '大']].map(function (x) {
+    return '<button class="pt-chip' + (t.font === x[0] ? ' on' : '') + '" onclick="setPhoneTheme(\'font\',\'' + x[0] + '\')">' + x[1] + '</button>';
+  }).join('');
+  box.innerHTML =
+    '<div class="pt-row"><div class="pt-label">壁纸</div><div class="pt-chips">' + wallChips +
+      '<label class="pt-chip" style="display:inline-block;">从相册选…<input type="file" accept="image/*" style="display:none;" onchange="ptWallFile(this)"></label>' +
+    '</div>' + (t.wall === 'custom' ? '<div class="pt-note">正在用相册图片做壁纸</div>' : '') + '</div>' +
+    '<div class="pt-row"><div class="pt-label">主色</div><div class="pt-chips">' + colorSw + '</div></div>' +
+    '<div class="pt-row"><div class="pt-label">深浅色</div><div class="pt-chips">' +
+      '<button class="pt-chip' + (!t.dark ? ' on' : '') + '" onclick="setPhoneTheme(\'dark\',false)">浅色</button>' +
+      '<button class="pt-chip' + (t.dark ? ' on' : '') + '" onclick="setPhoneTheme(\'dark\',true)">深色</button></div></div>' +
+    '<div class="pt-row"><div class="pt-label">图标圆角</div><div class="pt-chips">' + radiusChips + '</div></div>' +
+    '<div class="pt-row"><div class="pt-label">雪花动效</div><div class="pt-chips">' +
+      '<button class="pt-chip' + (t.snow ? ' on' : '') + '" onclick="setPhoneTheme(\'snow\',true)">开</button>' +
+      '<button class="pt-chip' + (!t.snow ? ' on' : '') + '" onclick="setPhoneTheme(\'snow\',false)">关</button></div></div>' +
+    '<div class="pt-row"><div class="pt-label">时钟样式</div><div class="pt-chips">' + clockChips + '</div></div>' +
+    '<div class="pt-row"><div class="pt-label">字号</div><div class="pt-chips">' + fontChips + '</div></div>' +
+    '<div class="pt-row"><div class="pt-label">桌面歌词</div><div class="pt-chips">' +
+      '<button class="pt-chip' + (t.lyric ? ' on' : '') + '" onclick="setPhoneTheme(\'lyric\',true)">开</button>' +
+      '<button class="pt-chip' + (!t.lyric ? ' on' : '') + '" onclick="setPhoneTheme(\'lyric\',false)">关</button></div></div>';
+}
+function ptWallFile(inp) {
+  var f = inp.files && inp.files[0];
+  if (!f) return;
+  showToast('正在处理图片…');
+  var url = URL.createObjectURL(f);
+  var img = new Image();
+  img.onload = function () {
+    try {
+      var mw = 900;
+      var sc = Math.min(1, mw / Math.max(img.width, img.height));
+      var c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * sc));
+      c.height = Math.max(1, Math.round(img.height * sc));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      var durl = c.toDataURL('image/jpeg', 0.72);
+      var t = getPhoneTheme();
+      t.customWall = durl;
+      t.wall = 'custom';
+      saveData();
+      applyPhoneTheme();
+      if (document.getElementById('ptBody')) renderPhoneThemeBodyInto();
+    } catch (e) { showToast('图片处理失败'); }
+    try { URL.revokeObjectURL(url); } catch (e) {}
+  };
+  img.onerror = function () { showToast('这张图读不了'); };
+  img.src = url;
+}
+
+// ==================== v40.0：主屏歌词 ====================
+function updateHomeLyric() {
+  var el = document.getElementById('homeLyric');
+  if (!el) return;
+  var t = getPhoneTheme();
+  var m = null;
+  try { m = findCurrentMusic(); } catch (e) {}
+  var au = document.getElementById('musicAudio');
+  var playing = !!(au && !au.paused);
+  if (!t.lyric || !m || !playing) { el.style.display = 'none'; return; }
+  el.style.display = 'flex';
+  var tx = document.getElementById('homeLyricText');
+  if (tx) tx.textContent = '♪ ' + m.name + (m.artist ? (' - ' + m.artist) : '') + ' · 正在听';
+}
+
+// ==================== v40.0：三键导航 ====================
+function navHome() {
+  try { closeRecents(); } catch (e) {}
+  var ma = document.getElementById('musicApp');
+  if (ma && ma.classList.contains('open')) { try { closeMusicApp(); } catch (e) {} }
+  if (currentPage !== 'home') switchPage('home');
+}
+function navBack() {
+  var mods = document.querySelectorAll('#modalContainer .modal-overlay.show');
+  if (mods.length) {
+    var last = mods[mods.length - 1];
+    last.classList.remove('show');
+    setTimeout(function () { try { last.remove(); } catch (e) {} }, 300);
+    return;
+  }
+  var rec = document.getElementById('recentsOverlay');
+  if (rec) { rec.remove(); return; }
+  var ma = document.getElementById('musicApp');
+  if (ma && ma.classList.contains('open')) { closeMusicApp(); return; }
+  var tp = document.getElementById('togetherPanel');
+  if (tp) {
+    var r = tp.getBoundingClientRect();
+    if (r.top < window.innerHeight / 2) { minimizeTogether(); return; }
+  }
+  if (currentPage !== 'home') { switchPage('home'); return; }
+  showToast('已经到主页了');
+}
+function openRecents() {
+  var old = document.getElementById('recentsOverlay');
+  if (old) old.remove();
+  var pages = [
+    ['home', '主页', 'fa-house'],
+    ['chat', '聊天', 'fa-comment-dots'],
+    ['contacts', '通讯录', 'fa-address-book'],
+    ['moments', '朋友圈', 'fa-camera'],
+    ['letters', '信件', 'fa-envelope'],
+    ['settings', '设置', 'fa-cog']
+  ];
+  var items = pages.map(function (x) {
+    return '<div class="recents-item" onclick="closeRecents();switchPage(\'' + x[0] + '\')"><i class="fas ' + x[2] + '"></i>' + x[1] + '</div>';
+  }).join('');
+  items += '<div class="recents-item" onclick="closeRecents();openMusicApp()"><i class="fas fa-music"></i>音乐</div>';
+  var ov = document.createElement('div');
+  ov.id = 'recentsOverlay';
+  ov.innerHTML = '<div class="recents-box" onclick="event.stopPropagation()"><div class="recents-head"><span>多任务</span><button onclick="closeRecents()"><i class="fas fa-times"></i></button></div>' + items + '</div>';
+  ov.addEventListener('click', closeRecents);
+  document.body.appendChild(ov);
+}
+function closeRecents() {
+  var ov = document.getElementById('recentsOverlay');
+  if (ov) ov.remove();
+}
+
+// ==================== v40.0：一起听（整页 + 聊天） ====================
+function tgCurrentPeerName() {
+  if (!togetherSession) return 'TA';
+  var c = (appData.contacts || []).find(function (x) { return x.id === togetherSession.chatId; });
+  return c ? c.name : 'TA';
+}
+function tgDistanceKm(id) {
+  var h = 0, s = String(id || '');
+  for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return 8 + (h % 900);
+}
+function tgUpdateMeta() {
+  if (!togetherSession) return;
+  var el = document.getElementById('tgMeta');
+  if (!el) return;
+  var mins = Math.max(0, Math.floor((Date.now() - (togetherSession.startedAt || Date.now())) / 60000));
+  var h = Math.floor(mins / 60), m = mins % 60;
+  el.textContent = '相距 ' + tgDistanceKm(togetherSession.chatId) + ' 公里 · 一起听了 ' + h + ' 小时 ' + m + ' 分钟';
+  var ly = document.getElementById('tgLyric');
+  if (ly) ly.textContent = '《' + (togetherSession.songName || '这首歌') + '》' + (togetherSession.artist ? (' · ' + togetherSession.artist) : '');
+}
+function togetherTick() {
+  const au = document.getElementById('togetherAudio');
+  const cur = document.getElementById('tgCur');
+  const dur = document.getElementById('tgDur');
+  const seek = document.getElementById('tgSeek');
+  if (!au) return;
+  const d = isFinite(au.duration) ? au.duration : 0;
+  if (cur) cur.textContent = fmtTime(au.currentTime || 0);
+  if (dur) dur.textContent = d ? fmtTime(d) : '--:--';
+  if (seek) seek.value = d ? Math.round((au.currentTime / d) * 1000) : 0;
+  setTgPlayIcon(!au.paused);
+  const mt = document.getElementById('tgMiniTitle');
+  if (mt && togetherSession) mt.textContent = togetherSession.songName || '一起听';
+  try { tgUpdateMeta(); } catch (e) {}
+  try {
+    var chat = document.getElementById('tgChat');
+    if (chat && chat.classList.contains('open')) renderTogetherChat();
+  } catch (e) {}
+}
+function toggleTogetherChat() {
+  var c = document.getElementById('tgChat');
+  if (!c) return;
+  var open = c.classList.toggle('open');
+  if (open) {
+    renderTogetherChat(true);
+    setTimeout(function () { var i = document.getElementById('tgChatInput'); if (i) i.focus(); }, 240);
+  }
+}
+function renderTogetherChat(force) {
+  if (!togetherSession) return;
+  var box = document.getElementById('tgChatList');
+  if (!box) return;
+  var key = tgKey(togetherSession.chatType, togetherSession.chatId);
+  var all = appData.chatRecords[key] || [];
+  var msgs = all.filter(function (m) { return m && (m.type === 'text') && !m.recalled; }).slice(-40);
+  if (!force && box.dataset.c === String(msgs.length)) return;
+  box.dataset.c = String(msgs.length);
+  var html = msgs.map(function (m) {
+    var mine = isSelf(m.sender);
+    return '<div class="tgf-cmsg ' + (mine ? 'me' : 'peer') + '">' + escapeHtml(m.content || '') + '</div>';
+  }).join('');
+  box.innerHTML = html || '<div class="tgf-cmsg sys">说点什么，TA 会在这里回你。</div>';
+  box.scrollTop = box.scrollHeight;
+}
+function tgChatSend() {
+  if (!togetherSession) { showToast('还没在一起听'); return; }
+  var inp = document.getElementById('tgChatInput');
+  if (!inp) return;
+  var v = (inp.value || '').trim();
+  if (!v) return;
+  inp.value = '';
+  var chatType = togetherSession.chatType;
+  var chatId = togetherSession.chatId;
+  var key = tgKey(chatType, chatId);
+  var before = appData.unreadMap[key] || 0;
+  var viewing = appData.currentChatId === chatId && appData.currentChatType === chatType;
+  addMessageTo(chatType, chatId, { type: 'text', sender: getSelfId(), time: Date.now(), content: v });
+  if (!viewing && appData.unreadMap[key]) {
+    appData.unreadMap[key] = before;
+    saveData();
+    renderConversations();
+  }
+  renderTogetherChat(true);
+  setTimeout(function () {
+    if (!togetherSession) return;
+    try {
+      generateReply(chatType, chatId, appData.settings.replyCountMin || 1, appData.settings.replyCountMax || 2, appData.settings.wordsPerMessage || 8);
+    } catch (e) {}
+    setTimeout(function () {
+      try {
+        if (togetherSession) {
+          var k = tgKey(chatType, chatId);
+          var stillViewing = appData.currentChatId === chatId && appData.currentChatType === chatType;
+          if (!stillViewing && appData.unreadMap[k]) {
+            appData.unreadMap[k] = Math.max(0, appData.unreadMap[k] - 1);
+            saveData();
+            renderConversations();
+          }
+        }
+      } catch (e) {}
+    }, 900);
+  }, randomInt(1100, 2400));
+}
+
+// ==================== v40.0：互动小游戏 ====================
+function gamePeerName() {
+  if (!appData.currentChatId) return 'TA';
+  if (appData.currentChatType === 'group') {
+    var g = (appData.groups || []).find(function (x) { return x.id === appData.currentChatId; });
+    return g ? g.name : '群里';
+  }
+  var c = (appData.contacts || []).find(function (x) { return x.id === appData.currentChatId; });
+  return c ? c.name : 'TA';
+}
+function gameLogPush(kind, name, result) {
+  if (!Array.isArray(appData.gameLog)) appData.gameLog = [];
+  appData.gameLog.unshift({
+    kind: kind, name: name, result: result,
+    peer: gamePeerName(), peerId: appData.currentChatId || '', at: Date.now()
+  });
+  if (appData.gameLog.length > 300) appData.gameLog.length = 300;
+  saveData();
+}
+function finishGame(kind, name, result, detail) {
+  gameLogPush(kind, name, result);
+  try {
+    addMessage({ type: 'game', sender: getSelfId(), time: Date.now(), game: { kind: 'result', name: name, result: result, detail: detail || '', done: true } });
+  } catch (e) {}
+}
+function openFunMenu() {
+  if (!appData.currentChatId) { showToast('先选一个会话'); return; }
+  var body = '<div class="fun-grid">' +
+    '<button class="fun-item" onclick="closeModal(window.currentModalId);openRpsGame()"><i class="fas fa-hand-scissors"></i><span>石头剪刀布</span></button>' +
+    '<button class="fun-item" onclick="closeModal(window.currentModalId);openTttGame()"><i class="fas fa-hashtag"></i><span>井字棋</span></button>' +
+    '<button class="fun-item" onclick="closeModal(window.currentModalId);openGomokuGame()"><i class="fas fa-border-all"></i><span>五子棋</span></button>' +
+    '<button class="fun-item" onclick="closeModal(window.currentModalId);openGuessGame()"><i class="fas fa-question"></i><span>猜数字</span></button>' +
+    '<button class="fun-item" onclick="closeModal(window.currentModalId);openIdiomGame()"><i class="fas fa-book"></i><span>成语接龙</span></button>' +
+    '<button class="fun-item" onclick="closeModal(window.currentModalId);openDrawGuessGame()"><i class="fas fa-paintbrush"></i><span>你画我猜</span></button>' +
+    '<button class="fun-item" onclick="closeModal(window.currentModalId);funDice()"><i class="fas fa-dice"></i><span>掷骰子</span></button>' +
+    '<button class="fun-item" onclick="closeModal(window.currentModalId);funCoin()"><i class="fas fa-coins"></i><span>抛硬币</span></button>' +
+    '<button class="fun-item" onclick="closeModal(window.currentModalId);openWeatherCard()"><i class="fas fa-cloud-sun"></i><span>天气卡片</span></button>' +
+    '</div>';
+  window.currentModalId = showModal('小游戏', body, '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">取消</button>');
+}
+function renderGameBubble(msg) {
+  var g = msg.game || {};
+  if (g.kind === 'rps') {
+    var em = { rock: '✊', scissors: '✌️', paper: '🖐' };
+    var my = g.my ? (em[g.my] || '') : '—';
+    var ta = g.ta ? (em[g.ta] || '') : '…';
+    var res = '';
+    if (!g.done) res = '<span class="game-res">等 TA 出拳…</span>';
+    else if (g.result === 'win') res = '<span class="game-res win">你赢了</span>';
+    else if (g.result === 'lose') res = '<span class="game-res lose">你输了</span>';
+    else res = '<span class="game-res">平手</span>';
+    return '<div class="bubble game-bubble"><div class="game-b-title">石头剪刀布</div>' +
+      '<div class="game-b-row"><span>你 ' + my + '</span><span>TA ' + ta + '</span></div>' + res + '</div>';
+  }
+  if (g.kind === 'draw') {
+    return '<div class="bubble game-bubble"><div class="game-b-title">你画我猜</div>' +
+      '<div style="font-size:13px;">你画的：' + escapeHtml(g.word || '') + '</div>' +
+      '<div class="game-res ' + (g.correct ? 'win' : 'lose') + '">TA 猜：' + escapeHtml(g.guess || '') + (g.correct ? ' · 猜中了' : ' · 没猜中') + '</div></div>';
+  }
+  if (g.kind === 'result') {
+    var cls = g.result === 'win' ? 'win' : (g.result === 'lose' ? 'lose' : '');
+    var txt = g.result === 'win' ? '你赢了' : (g.result === 'lose' ? '你输了' : '平局');
+    return '<div class="bubble game-bubble"><div class="game-b-title">' + escapeHtml(g.name || '小游戏') + '</div>' +
+      '<div class="game-res ' + cls + '">' + txt + (g.detail ? (' · ' + escapeHtml(g.detail)) : '') + '</div></div>';
+  }
+  return '<div class="bubble game-bubble"><div class="game-b-title">小游戏</div></div>';
+}
+var RPS_EMO = { rock: ['✊', '石头'], scissors: ['✌️', '剪刀'], paper: ['🖐', '布'] };
+function openRpsGame() {
+  var body = '<div class="game-sub">跟 ' + escapeHtml(gamePeerName()) + ' 玩一局</div><div class="rps-row">' +
+    ['rock', 'scissors', 'paper'].map(function (k) {
+      return '<button class="rps-btn" onclick="rpsPick(\'' + k + '\')">' + RPS_EMO[k][0] + '<span>' + RPS_EMO[k][1] + '</span></button>';
+    }).join('') + '</div>';
+  window.currentModalId = showModal('石头剪刀布', body, '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">算了</button>');
+}
+function rpsPick(my) {
+  if (window.currentModalId) closeModal(window.currentModalId);
+  var chatType = appData.currentChatType, chatId = appData.currentChatId;
+  var time = Date.now();
+  addMessage({ type: 'game', sender: getSelfId(), time: time, game: { kind: 'rps', my: my, ta: null, result: null, done: false } });
+  setTimeout(function () {
+    var key = tgKey(chatType, chatId);
+    var arr = appData.chatRecords[key] || [];
+    var m = arr.find(function (x) { return x && x.time === time && x.type === 'game' && x.game && x.game.kind === 'rps'; });
+    if (!m) return;
+    var ta = randomPick(['rock', 'scissors', 'paper']);
+    var res = (my === ta) ? 'draw' : (((my === 'rock' && ta === 'scissors') || (my === 'scissors' && ta === 'paper') || (my === 'paper' && ta === 'rock')) ? 'win' : 'lose');
+    m.game.ta = ta; m.game.result = res; m.game.done = true;
+    saveData();
+    gameLogPush('rps', '石头剪刀布', res);
+    if (appData.currentChatId === chatId && appData.currentChatType === chatType) renderChatMessages();
+  }, randomInt(1200, 2200));
+}
+
+// ---- 井字棋 ----
+var __ttt = { board: null, over: false, msg: '' };
+var TTT_WINS = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+function openTttGame() {
+  __ttt = { board: ['', '', '', '', '', '', '', '', ''], over: false, msg: '' };
+  window.currentModalId = showModal('井字棋', '<div id="tttBody"></div>', '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>');
+  renderTttBody();
+}
+function tttCheck(b) {
+  for (var i = 0; i < 8; i++) {
+    var w = TTT_WINS[i];
+    if (b[w[0]] && b[w[0]] === b[w[1]] && b[w[1]] === b[w[2]]) return b[w[0]];
+  }
+  return '';
+}
+function renderTttBody() {
+  var box = document.getElementById('tttBody');
+  if (!box) return;
+  var b = __ttt.board;
+  var cells = b.map(function (v, i) {
+    var cls = 'gb-cell' + (v === 'X' ? ' x' : (v === 'O' ? ' o' : ''));
+    return '<button class="' + cls + '" onclick="tttMove(' + i + ')">' + v + '</button>';
+  }).join('');
+  var st = __ttt.over ? __ttt.msg : ('轮到你 · 你 X，' + escapeHtml(gamePeerName()) + ' O');
+  box.innerHTML = '<div class="game-sub">先连成三子赢</div><div class="gb-board" style="grid-template-columns:repeat(3,1fr)">' + cells + '</div><div class="gb-status">' + st + '</div>';
+}
+function tttMove(i) {
+  if (__ttt.over || __ttt.board[i]) return;
+  __ttt.board[i] = 'X';
+  var w = tttCheck(__ttt.board);
+  if (w) { __ttt.over = true; __ttt.msg = '你赢了！'; finishGame('ttt', '井字棋', 'win'); renderTttBody(); return; }
+  if (__ttt.board.indexOf('') < 0) { __ttt.over = true; __ttt.msg = '平局'; finishGame('ttt', '井字棋', 'draw'); renderTttBody(); return; }
+  var empties = [];
+  __ttt.board.forEach(function (v, k) { if (!v) empties.push(k); });
+  var mv = -1;
+  for (var k = 0; k < empties.length; k++) { __ttt.board[empties[k]] = 'O'; if (tttCheck(__ttt.board) === 'O') { mv = empties[k]; break; } __ttt.board[empties[k]] = ''; }
+  if (mv < 0) { for (var k2 = 0; k2 < empties.length; k2++) { __ttt.board[empties[k2]] = 'X'; if (tttCheck(__ttt.board) === 'X') { mv = empties[k2]; break; } __ttt.board[empties[k2]] = ''; } }
+  if (mv < 0) mv = empties[Math.floor(Math.random() * empties.length)];
+  __ttt.board[mv] = 'O';
+  w = tttCheck(__ttt.board);
+  if (w) { __ttt.over = true; __ttt.msg = 'TA 赢了'; finishGame('ttt', '井字棋', 'lose'); renderTttBody(); return; }
+  if (__ttt.board.indexOf('') < 0) { __ttt.over = true; __ttt.msg = '平局'; finishGame('ttt', '井字棋', 'draw'); renderTttBody(); return; }
+  renderTttBody();
+}
+
+// ---- 五子棋（9×9） ----
+var __gmk = { board: null, over: false, msg: '' };
+function openGomokuGame() {
+  var b = [];
+  for (var i = 0; i < 81; i++) b.push('');
+  __gmk = { board: b, over: false, msg: '' };
+  window.currentModalId = showModal('五子棋', '<div id="gmkBody"></div>', '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>');
+  renderGmkBody();
+}
+function gmkWin(b, idx, ch) {
+  var r = Math.floor(idx / 9), c = idx % 9;
+  var dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
+  for (var d = 0; d < 4; d++) {
+    var n = 1;
+    for (var s = 1; s < 5; s++) { var rr = r + dirs[d][0] * s, cc = c + dirs[d][1] * s; if (rr < 0 || rr > 8 || cc < 0 || cc > 8 || b[rr * 9 + cc] !== ch) break; n++; }
+    for (var s2 = 1; s2 < 5; s2++) { var rr2 = r - dirs[d][0] * s2, cc2 = c - dirs[d][1] * s2; if (rr2 < 0 || rr2 > 8 || cc2 < 0 || cc2 > 8 || b[rr2 * 9 + cc2] !== ch) break; n++; }
+    if (n >= 5) return true;
+  }
+  return false;
+}
+function renderGmkBody() {
+  var box = document.getElementById('gmkBody');
+  if (!box) return;
+  var b = __gmk.board;
+  var cells = b.map(function (v, i) { return '<button class="gb-cell g' + (v === '●' ? ' x' : (v === '○' ? ' o' : '')) + '" onclick="gmkMove(' + i + ')">' + v + '</button>'; }).join('');
+  var st = __gmk.over ? __gmk.msg : ('你 ●，' + escapeHtml(gamePeerName()) + ' ○');
+  box.innerHTML = '<div class="game-sub">五子连珠就赢 · 9×9</div><div class="gb-board" style="grid-template-columns:repeat(9,1fr);gap:2px;width:min(88vw,320px);">' + cells + '</div><div class="gb-status">' + st + '</div>';
+}
+function gmkMove(i) {
+  if (__gmk.over || __gmk.board[i]) return;
+  __gmk.board[i] = '●';
+  if (gmkWin(__gmk.board, i, '●')) { __gmk.over = true; __gmk.msg = '你赢了！'; finishGame('gomoku', '五子棋', 'win'); renderGmkBody(); return; }
+  var b = __gmk.board;
+  var cands = [];
+  for (var k = 0; k < 81; k++) {
+    if (b[k]) continue;
+    var r = Math.floor(k / 9), c = k % 9, near = false;
+    for (var dr = -2; dr <= 2 && !near; dr++) for (var dc = -2; dc <= 2; dc++) {
+      var rr = r + dr, cc = c + dc;
+      if (rr < 0 || rr > 8 || cc < 0 || cc > 8) continue;
+      if (b[rr * 9 + cc]) { near = true; break; }
+    }
+    if (near) cands.push(k);
+  }
+  if (!cands.length) cands.push(40);
+  var mv = -1;
+  for (var x = 0; x < cands.length; x++) { var t = cands[x]; b[t] = '○'; if (gmkWin(b, t, '○')) { mv = t; break; } b[t] = ''; }
+  if (mv < 0) for (var y = 0; y < cands.length; y++) { var t2 = cands[y]; b[t2] = '●'; if (gmkWin(b, t2, '●')) { mv = t2; break; } b[t2] = ''; }
+  if (mv < 0) mv = cands[Math.floor(Math.random() * cands.length)];
+  b[mv] = '○';
+  if (gmkWin(b, mv, '○')) { __gmk.over = true; __gmk.msg = 'TA 赢了'; finishGame('gomoku', '五子棋', 'lose'); renderGmkBody(); return; }
+  if (b.indexOf('') < 0) { __gmk.over = true; __gmk.msg = '平局'; finishGame('gomoku', '五子棋', 'draw'); renderGmkBody(); return; }
+  renderGmkBody();
+}
+
+// ---- 猜数字 ----
+var __guess = null;
+function openGuessGame() {
+  __guess = { num: randomInt(1, 100), tries: 0, log: [] };
+  window.currentModalId = showModal('猜数字', '<div id="guessBody"></div>', '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>');
+  renderGuessBody();
+}
+function renderGuessBody() {
+  var box = document.getElementById('guessBody');
+  if (!box) return;
+  var log = __guess.log.slice(-6).join('<br>');
+  box.innerHTML = '<div class="game-sub">TA 想了一个 1~100 的数，你来猜</div>' +
+    '<div class="guess-log">' + (log || '还没猜过') + '</div>' +
+    '<div style="display:flex;gap:8px;"><input id="guessInput" class="input" type="number" min="1" max="100" placeholder="1~100" style="flex:1;min-width:0;" onkeydown="if(event.key===\'Enter\')guessSubmit()"><button class="btn btn-primary" onclick="guessSubmit()">猜</button></div>' +
+    '<div style="text-align:center;margin-top:8px;"><button class="btn btn-secondary" onclick="guessGiveUp()">不猜了</button></div>';
+}
+function guessSubmit() {
+  if (!__guess) return;
+  var inp = document.getElementById('guessInput');
+  if (!inp) return;
+  var v = parseInt(inp.value, 10);
+  if (isNaN(v) || v < 1 || v > 100) { showToast('请输入 1~100'); return; }
+  __guess.tries++;
+  if (v === __guess.num) {
+    finishGame('guess', '猜数字', 'win', '用了 ' + __guess.tries + ' 次');
+    __guess = null;
+    if (window.currentModalId) closeModal(window.currentModalId);
+    showToast('猜中了！');
+    return;
+  }
+  __guess.log.push(v + ' → ' + (v < __guess.num ? '小了' : '大了'));
+  renderGuessBody();
+}
+function guessGiveUp() {
+  if (!__guess) return;
+  finishGame('guess', '猜数字', 'lose', '答案是 ' + __guess.num);
+  __guess = null;
+  if (window.currentModalId) closeModal(window.currentModalId);
+}
+
+// ---- 成语接龙 ----
+var IDIOM_LIST = ['一心一意', '意气风发', '发扬光大', '大吉大利', '利欲熏心', '心花怒放', '放虎归山', '山清水秀', '秀色可餐', '餐风露宿',
+  '风花雪月', '月明星稀', '稀奇古怪', '怪模怪样', '样样精通', '通情达理', '理直气壮', '壮志凌云', '云开雾散', '散兵游勇',
+  '勇往直前', '前赴后继', '继往开来', '来日方长', '长驱直入', '入木三分', '分秒必争', '争先恐后', '后来居上', '上善若水',
+  '水落石出', '出人头地', '地大物博', '博学多才', '才华横溢', '溢于言表', '表里如一', '一鸣惊人', '人山人海', '海阔天空',
+  '空前绝后', '后患无穷', '穷途末路', '路不拾遗', '遗臭万年', '年富力强', '强词夺理', '理屈词穷', '穷山恶水', '水到渠成',
+  '成千上万', '万无一失', '失之交臂', '臂膀如铁', '铁树开花', '花好月圆', '圆满成功', '功成名就', '就事论事', '事在人为',
+  '为所欲为', '为人师表', '表里不一', '一清二楚', '楚河汉界', '界限分明', '明明白白', '白头偕老', '老马识途', '途穷日暮',
+  '暮色苍茫', '茫然若失', '失魂落魄', '魄力过人', '人杰地灵', '灵机一动', '动人心弦', '弦外之音', '音容笑貌', '貌合神离',
+  '离群索居', '居高临下', '下不为例', '例行公事', '事半功倍', '倍道兼行', '行云流水', '水泄不通', '通宵达旦', '旦夕之间',
+  '间不容发', '发奋图强', '强人所难', '难能可贵', '贵在坚持', '持之以恒', '恒河沙数', '数不胜数', '数一数二', '二话不说',
+  '说一不二', '二龙戏珠', '珠圆玉润', '润物无声', '声色俱厉', '厉兵秣马', '马到成功', '功亏一篑', '篑土成山', '山高水长',
+  '天长地久', '久而久之', '之乎者也', '也步也趋', '趋之若鹜', '鹜蚌相争', '争分夺秒', '秒不可言', '言而有信', '信口开河',
+  '河东狮吼', '吼声如雷', '雷厉风行', '行尸走肉', '肉眼凡胎', '胎死腹中', '中流砥柱', '柱石之坚', '坚不可摧', '摧枯拉朽',
+  '朽木可雕', '雕虫小技', '技高一筹', '筹谋已久', '久别重逢', '逢凶化吉', '吉祥如意', '意味深长', '长命百岁', '岁岁平安',
+  '安然无恙', '恙虫之患', '患得患失', '失而复得', '得失之间', '间不容缓', '缓兵之计', '计上心来', '来者不拒', '拒之门外',
+  '外强中干', '干柴烈火', '火上浇油', '油然而生', '生龙活虎', '虎头蛇尾', '尾大不掉', '掉以轻心', '心照不宣', '宣之于口',
+  '口是心非', '非同小可', '可歌可泣', '泣不成声', '声东击西', '西风落叶', '叶公好龙', '龙飞凤舞', '舞文弄墨', '墨守成规',
+  '规行矩步', '步步高升', '升堂入室', '室雅人和', '和颜悦色', '色厉内荏', '荏苒时光', '光阴似箭', '箭在弦上', '上行下效',
+  '效犬马力', '力不从心', '心旷神怡', '怡然自得', '得心应手', '手舞足蹈', '蹈常袭故', '故弄玄虚', '虚怀若谷', '谷贱伤农',
+  '农谚如金', '金玉满堂', '堂堂正正', '正大光明', '明察秋毫', '毫不犹豫', '豫章故郡', '郡县相连', '连绵不断', '断章取义',
+  '义无反顾', '顾名思义', '义正词严', '严阵以待', '待人接物', '物美价廉', '廉洁奉公', '公而忘私', '私心杂念', '念念不忘',
+  '忘乎所以', '以身作范', '范张琴瑟', '瑟瑟发抖', '抖擞精神', '神采飞扬', '扬眉吐气', '气吞山河', '河东狮吼', '吼天喊地',
+  '地动山摇', '摇头晃脑', '脑满肠肥', '肥水不流', '流连忘返', '返老还童', '童言无忌', '忌贪忌嗔', '嗔笑怒骂', '骂不绝口',
+  '口若悬河', '河清海晏', '晏然自若', '若无其事', '事与愿违', '违心之论', '论功行赏', '赏心悦目', '目不转睛', '睛明眼亮',
+  '亮一亮嗓', '嗓门不小', '小试牛刀', '刀山火海', '海纳百川', '川流不息', '息事宁人', '人浮于事', '事不过三', '三心二意',
+  '意想不到', '到此为止', '止步不前', '前因后果', '果不其然', '然然升起', '起死回生', '生搬硬套', '套中之人', '人云亦云',
+  '云泥之别', '别出心裁', '裁云剪水', '水乳交融', '融为一体', '体贴入微', '微乎其微', '微不足道', '道听途说', '说三道四',
+  '四面八方', '方兴未艾', '艾发衰容', '容光焕发', '发人深省', '省吃俭用', '用心良苦', '苦尽甘来', '来龙去脉', '脉脉含情',
+  '情投意合', '合情合理', '理直气和', '和风细雨', '雨过天晴', '晴空万里', '里应外合', '合二为一', '一往情深', '深情厚谊',
+  '谊重如山', '山盟海誓', '誓不两立', '立足之地', '地广人稀', '稀世之宝', '宝刀未老', '老当益壮', '壮志未酬', '酬勤天道',
+  '道貌岸然', '然诺千金', '金榜题名', '名列前茅', '茅塞顿开', '开门见山', '山明水秀', '秀外慧中', '中规中矩', '矩步方行',
+  '行家里手', '手到擒来', '来回复去', '去伪存真', '真相大白', '白手起家', '家喻户晓', '晓风残月', '月朗星稀', '稀里糊涂',
+  '涂脂抹粉', '粉身碎骨', '骨瘦如柴', '柴米油盐', '盐梅相成', '成双成对', '对牛弹琴', '琴棋书画', '画龙点睛', '睛若点漆',
+  '漆身吞炭', '炭火连天', '天衣无缝', '缝缝补补', '补天浴日', '日新月异', '异想天开', '开卷有益', '益寿延年', '年深日久',
+  '久负盛名', '名正言顺', '顺理成章', '章句之徒', '徒有虚名', '名列前茅', '茅屋采椽', '椽笔如飞', '飞黄腾达', '达官显贵',
+  '贵人多忘', '忘恩负义', '义薄云天', '天南地北', '北风呼啸', '啸傲山林', '林林总总', '总而言之', '之死靡他', '他乡异客',
+  '客随主便', '便中得利', '利令智昏', '昏天黑地', '地久天长', '长话短说', '说长道短', '短兵相接', '接二连三', '三言两语',
+  '语重心长', '长年累月', '月晕而风', '风声鹤唳', '唳声入云', '云淡风轻', '轻描淡写', '写意人生', '生财有道', '道不拾遗',
+  '遗世独立', '立竿见影', '影影绰绰', '绰约多姿', '姿态万千', '千方百计', '计日程功', '功德无量', '量力而行', '行之有效',
+  '效法前贤', '贤妻良母', '母慈子孝', '孝子贤孙', '孙康映雪', '雪中送炭', '炭中之冰', '冰天雪地', '地覆天翻', '翻天覆地',
+  '地灵人杰', '杰出人物', '物换星移', '移花接木', '木已成舟', '舟车劳顿', '顿开茅塞', '塞翁失马', '马不停蹄', '蹄疾步稳',
+  '稳操胜券', '券在握中', '中气十足', '足智多谋', '谋事在人', '人定胜天', '天真烂漫', '漫山遍野', '野鹤闲云', '云消雾散',
+  '散花天女', '女中豪杰', '杰作流传', '传为佳话', '话不投机', '机不可失', '失魂丢魄', '魄散魂飞', '飞沙走石', '石破天惊',
+  '惊涛骇浪', '浪子回头', '头头是道', '道听途见', '见多识广', '广开言路', '路见不平', '平步青云', '云起龙骧', '骧首奋蹄',
+  '蹄声如雷', '雷打不动', '动如脱兔', '兔起鹘落', '落花流水', '水天一色', '色彩斑斓', '斓斑陆离', '离奇古怪', '怪力乱神',
+  '神出鬼没', '没齿难忘', '忘年之交', '交相辉映', '映雪读书', '书声琅琅', '琅琅上口', '口口相传', '传宗接代', '代代相传'];
+var __idiom = null;
+function openIdiomGame() {
+  var start = randomPick(IDIOM_LIST);
+  __idiom = { cur: start, used: [start], over: false, msg: 'TA 先说：' + start };
+  window.currentModalId = showModal('成语接龙', '<div id="idiomBody"></div>', '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>');
+  renderIdiomBody();
+}
+function renderIdiomBody() {
+  var box = document.getElementById('idiomBody');
+  if (!box) return;
+  box.innerHTML = '<div class="game-sub">接 TA 成语的最后一个字（同音也算）</div>' +
+    '<div style="text-align:center;font-size:22px;font-weight:600;letter-spacing:2px;margin:8px 0;">' + (__idiom ? escapeHtml(__idiom.cur) : '') + '</div>' +
+    '<div class="gb-status">' + (__idiom ? escapeHtml(__idiom.msg) : '') + '</div>' +
+    (__idiom && __idiom.over ? '' :
+      '<div style="display:flex;gap:8px;margin-top:8px;"><input id="idiomInput" class="input" placeholder="输入一个成语" style="flex:1;min-width:0;" onkeydown="if(event.key===\'Enter\')idiomSubmit()"><button class="btn btn-primary" onclick="idiomSubmit()">接</button></div>' +
+      '<div style="text-align:center;margin-top:8px;"><button class="btn btn-secondary" onclick="idiomGiveUp()">接不上，认输</button></div>');
+}
+function idiomSubmit() {
+  if (!__idiom || __idiom.over) return;
+  var inp = document.getElementById('idiomInput');
+  var v = (inp && inp.value || '').trim().replace(/\s+/g, '');
+  if (v.length < 2) { showToast('写个成语'); return; }
+  var need = __idiom.cur.slice(-1);
+  if (v.charAt(0) !== need) { __idiom.msg = '首字要接「' + need + '」'; renderIdiomBody(); return; }
+  __idiom.used.push(v);
+  var cand = IDIOM_LIST.filter(function (x) { return x.charAt(0) === v.slice(-1) && __idiom.used.indexOf(x) < 0; });
+  if (!cand.length) {
+    __idiom.over = true; __idiom.msg = 'TA 接不上了，你赢了！';
+    finishGame('idiom', '成语接龙', 'win');
+    renderIdiomBody();
+    return;
+  }
+  var next = randomPick(cand);
+  __idiom.used.push(next);
+  __idiom.cur = next;
+  __idiom.msg = 'TA 接了「' + next + '」';
+  renderIdiomBody();
+}
+function idiomGiveUp() {
+  if (!__idiom || __idiom.over) return;
+  __idiom.over = true; __idiom.msg = '你认输了，TA 赢了';
+  finishGame('idiom', '成语接龙', 'lose');
+  renderIdiomBody();
+}
+
+// ---- 你画我猜 ----
+var DG_WORDS = ['月亮', '雪人', '猫咪', '桂花', '冰淇淋', '鲸鱼', '风筝', '胡萝卜', '雨伞', '星星', '苹果', '地球', '太阳', '小熊'];
+var __dg = null;
+function openDrawGuessGame() {
+  __dg = { word: randomPick(DG_WORDS) };
+  var body = '<div class="game-sub">你要画：<b>' + escapeHtml(__dg.word) + '</b>（TA 看不见）</div>' +
+    '<div class="game-canvas-wrap"><canvas id="dgCanvas" width="300" height="240"></canvas></div>' +
+    '<div style="text-align:center;margin-top:4px;"><button class="btn btn-secondary" onclick="dgClear()">清空画板</button></div>';
+  window.currentModalId = showModal('你画我猜', body, '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button><button class="btn btn-primary" onclick="dgSend()">画好了，发过去</button>');
+  setTimeout(dgInitCanvas, 80);
+}
+function dgInitCanvas() {
+  var c = document.getElementById('dgCanvas');
+  if (!c) return;
+  var ctx = c.getContext('2d');
+  ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.strokeStyle = '#1c2537';
+  var drawing = false, lx = 0, ly = 0;
+  function pos(e) {
+    var r = c.getBoundingClientRect();
+    var t = (e.touches && e.touches[0]) ? e.touches[0] : e;
+    return { x: (t.clientX - r.left) * c.width / r.width, y: (t.clientY - r.top) * c.height / r.height };
+  }
+  function down(e) { e.preventDefault(); drawing = true; var p = pos(e); lx = p.x; ly = p.y; ctx.beginPath(); ctx.arc(lx, ly, 1.6, 0, Math.PI * 2); ctx.fillStyle = '#1c2537'; ctx.fill(); }
+  function move(e) { if (!drawing) return; e.preventDefault(); var p = pos(e); ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(p.x, p.y); ctx.stroke(); lx = p.x; ly = p.y; }
+  function up() { drawing = false; }
+  c.addEventListener('pointerdown', down);
+  c.addEventListener('pointermove', move);
+  c.addEventListener('pointerup', up);
+  c.addEventListener('pointerleave', up);
+  c.addEventListener('pointercancel', up);
+}
+function dgClear() {
+  var c = document.getElementById('dgCanvas');
+  if (!c) return;
+  c.getContext('2d').clearRect(0, 0, c.width, c.height);
+}
+function dgSend() {
+  if (!__dg) return;
+  var answer = __dg.word;
+  var correct = Math.random() < 0.45;
+  var guess = answer;
+  if (!correct) {
+    var pool = DG_WORDS.filter(function (x) { return x !== answer; });
+    guess = randomPick(pool);
+  }
+  try {
+    addMessage({ type: 'game', sender: getSelfId(), time: Date.now(), game: { kind: 'draw', word: answer, guess: guess, correct: correct, name: '你画我猜', done: true } });
+  } catch (e) {}
+  gameLogPush('draw', '你画我猜', correct ? 'win' : 'lose');
+  __dg = null;
+  if (window.currentModalId) closeModal(window.currentModalId);
+  showToast(correct ? 'TA 猜中了！' : ('TA 猜成了「' + guess + '」'));
+}
+
+// ---- 战绩 ----
+function openGameHistoryModal() {
+  var logs = Array.isArray(appData.gameLog) ? appData.gameLog : [];
+  var w = 0, l = 0, d = 0;
+  logs.forEach(function (x) { if (x.result === 'win') w++; else if (x.result === 'lose') l++; else d++; });
+  var rows = logs.slice(0, 40).map(function (x) {
+    var txt = x.result === 'win' ? '赢' : (x.result === 'lose' ? '输' : '平');
+    var cls = x.result === 'win' ? 'win' : (x.result === 'lose' ? 'lose' : '');
+    var t = new Date(x.at);
+    var tm = (t.getMonth() + 1) + '/' + t.getDate() + ' ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+    return '<div class="cl-row"><div class="ci">' + (x.kind === 'rps' ? '✊' : (x.kind === 'guess' ? '?' : (x.kind === 'idiom' ? '📖' : (x.kind === 'draw' ? '🎨' : '✚')))) + '</div>' +
+      '<div><div class="cname">' + escapeHtml(x.name || '小游戏') + ' <span class="game-res ' + cls + '">' + txt + '</span></div>' +
+      '<div class="csub">' + escapeHtml(x.peer || '') + '</div></div><div class="ctime">' + tm + '</div></div>';
+  }).join('');
+  var body = '<div class="game-sub">共 ' + logs.length + ' 局 · 赢 ' + w + ' · 输 ' + l + ' · 平 ' + d + '</div>' +
+    (rows || '<div class="cl-empty">还没玩过，去聊天里点「小互动」开一局</div>');
+  window.currentModalId = showModal('小游戏战绩', body,
+    '<button class="btn btn-secondary" onclick="clearGameLog()">清空</button><button class="btn btn-primary" onclick="closeModal(window.currentModalId)">关闭</button>');
+}
+function clearGameLog() {
+  if (!confirm('清空全部战绩？')) return;
+  appData.gameLog = [];
+  saveData();
+  if (window.currentModalId) closeModal(window.currentModalId);
+  showToast('战绩清空了');
+}
+
+// ---- 通话记录 ----
+function collectCallLogs() {
+  var out = [];
+  Object.keys(appData.chatRecords || {}).forEach(function (k) {
+    if (k.indexOf('contact_') !== 0) return;
+    var cid = k.slice(8);
+    var c = (appData.contacts || []).find(function (x) { return x.id === cid; });
+    (appData.chatRecords[k] || []).forEach(function (m) {
+      if (m && m.type === 'call') out.push({ m: m, name: c ? c.name : (m.sender || '未知'), cid: cid });
+    });
+  });
+  out.sort(function (a, b) { return (b.m.time || 0) - (a.m.time || 0); });
+  return out;
+}
+function setCallFilter(f) { window.__callFilter = f; renderCallLogBody(); }
+function renderCallLogBody() {
+  var box = document.getElementById('clBody');
+  if (!box) return;
+  var f = window.__callFilter || 'all';
+  var all = collectCallLogs();
+  var rows = all.filter(function (x) {
+    if (f === 'missed') return !!x.m.missed;
+    if (f === 'in') return !x.m.missed && !isSelf(x.m.sender);
+    if (f === 'out') return !x.m.missed && isSelf(x.m.sender);
+    return true;
+  }).slice(0, 80).map(function (x) {
+    var m = x.m;
+    var missed = !!m.missed;
+    var isOut = !missed && isSelf(m.sender);
+    var icon = missed ? 'fa-phone-slash' : (isOut ? 'fa-arrow-up' : 'fa-arrow-down');
+    var dirText = missed ? '未接' : (isOut ? '呼出' : '呼入');
+    var dur = m.durationText || (typeof m.duration === 'number' ? formatCallDuration(m.duration) : '');
+    var t = new Date(m.time);
+    var tm = (t.getMonth() + 1) + '/' + t.getDate() + ' ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+    return '<div class="cl-row' + (missed ? ' missed' : '') + '"><div class="ci"><i class="fas ' + icon + '"></i></div>' +
+      '<div><div class="cname">' + escapeHtml(x.name) + '</div><div class="csub">' + dirText + (dur ? (' · ' + escapeHtml(String(dur))) : '') + '</div></div>' +
+      '<div class="ctime">' + tm + '</div></div>';
+  }).join('');
+  box.innerHTML = '<div class="cl-filters">' +
+    ['all', 'missed', 'in', 'out'].map(function (k) {
+      var nm = { all: '全部', missed: '未接', in: '呼入', out: '呼出' }[k];
+      return '<button class="cl-filter' + (f === k ? ' on' : '') + '" onclick="setCallFilter(\'' + k + '\')">' + nm + '</button>';
+    }).join('') + '</div>' + (rows || '<div class="cl-empty">还没有通话记录</div>');
+}
+function openCallLogModal() {
+  window.__callFilter = 'all';
+  window.currentModalId = showModal('通话记录', '<div id="clBody"></div>', '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>');
+  renderCallLogBody();
+}
+
+// ==================== v40.0：启动时应用主题 ====================
+setTimeout(function () {
+  try { applyPhoneTheme(); } catch (e) {}
+  try { updateHomeLyric(); } catch (e) {}
+}, 700);
