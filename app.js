@@ -1088,6 +1088,7 @@ function switchPage(pageName) {
   if (pageName === 'letters') renderLetters();
   if (pageName === 'moments') { clearMomentsUnread(); renderMomentsPage(); }
   if (pageName === 'settings') { renderAllNewPanels(); updateMyAvatarPreview(); }
+  if (pageName === 'chat') { const _cp3 = document.getElementById('chatPage'); if (_cp3) _cp3.classList.remove('conv-open'); }
   if (pageName === 'home') renderHome();
 }
 
@@ -1104,6 +1105,7 @@ document.getElementById('pageContainer').addEventListener('touchend', (e) => {
   const deltaX = e.changedTouches[0].clientX - touchStartX;
   const deltaY = e.changedTouches[0].clientY - touchStartY;
   
+  if (document.body.classList.contains('phone-mode')) return;
   if (Math.abs(deltaX) > 50 && Math.abs(deltaX) > Math.abs(deltaY)) {
     const tabOrder = ['home', 'chat', 'contacts', 'moments', 'letters', 'settings'];
     const currentIdx = tabOrder.indexOf(currentPage);
@@ -2934,6 +2936,7 @@ function selectConversation(id, type) {
   // 移动端隐藏侧边栏
   if (window.innerWidth <= 640) {
     document.getElementById('conversationSidebar').classList.remove('show');
+    const _cp = document.getElementById('chatPage'); if (_cp) _cp.classList.add('conv-open');
   }
 }
 
@@ -2943,6 +2946,7 @@ document.getElementById('convSearch').addEventListener('input', renderConversati
 // 移动端返回按钮
 document.getElementById('chatBackBtn').addEventListener('click', () => {
   document.getElementById('conversationSidebar').classList.add('show');
+  const _cp2 = document.getElementById('chatPage'); if (_cp2) _cp2.classList.remove('conv-open');
 });
 
 // 滚动监听：更新"回到底部"按钮显隐
@@ -13861,7 +13865,7 @@ setTimeout(function () {
 
 
 // ==================== 自检 / 诊断（v34.6） ====================
-const SELF_CHECK_VER = '40.0';
+const SELF_CHECK_VER = '41.0';
 const ERR_LOG_KEY = 'vislta_error_log';
 const ERR_LOG_MAX = 80;
 

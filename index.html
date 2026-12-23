@@ -8,8 +8,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Vislta</title>
 <link rel="stylesheet" href="https://fastly.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
-<link rel="stylesheet" href="style.css?v=40.0">
-<link rel="stylesheet" href="perf.css?v=40.0">
+<link rel="stylesheet" href="style.css?v=41.0">
+<link rel="stylesheet" href="perf.css?v=41.0">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#3a7bd5">
 <meta name="mobile-web-app-capable" content="yes">
@@ -18,13 +18,6 @@
 <style>#toast{z-index:10050 !important;}</style>
 </head>
 <body>
-<!-- Vislta 开场动画遮罩（~2.6s 后自动淡出并由 JS 移除） -->
-<div id="splashOverlay">
-  <div class="splash-logo"><span style="--i:0">V</span><span style="--i:1">i</span><span style="--i:2">s</span><span style="--i:3">l</span><span style="--i:4">t</span><span style="--i:5">a</span></div>
-  <div class="splash-tag">相见 · 陪伴 · 倾听</div>
-  <div class="splash-dots"><i></i><i></i><i></i></div>
-</div>
-
 <!-- 全局分类下拉菜单 -->
 <div class="global-group-menu" id="globalGroupMenu">
   <div onclick="event.stopPropagation(); editWordGroup(currentMenuGroupId)">
@@ -109,11 +102,11 @@
       </div>
       <nav class="hs-dock" id="homeDock" aria-label="常用应用"></nav>
       <!-- 锁屏 -->
-      <div class="hs-lock" id="hsLock" onclick="unlockHome()">
+      <div class="hs-lock" id="hsLock">
         <div class="hs-lock-date" id="hsLockDate">--月--日</div>
         <div class="hs-lock-time" id="hsLockTime">--:--</div>
         <div class="hs-lock-note">我在。</div>
-        <div class="hs-lock-hint"><i class="fas fa-chevron-up"></i> 点击或上滑解锁</div>
+        <div class="hs-lock-hint"><i class="fas fa-chevron-up"></i> 上滑解锁</div>
       </div>
     </div>
     <!-- 聊天页面 -->
@@ -1637,6 +1630,6 @@
   <span id="tgMiniTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52vw;">一起听</span>
   <button onclick="event.stopPropagation();toggleTogetherPlay()" style="border:none;background:rgba(255,255,255,.18);color:#fff;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;"><i id="tgMiniIcon" class="fas fa-pause"></i></button>
 </div>
-<script src="app.js?v=40.0"></script>
+<script src="app.js?v=41.0"></script>
 </body>
 </html>
