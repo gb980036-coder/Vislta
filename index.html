@@ -8,8 +8,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Vislta</title>
 <link rel="stylesheet" href="https://fastly.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
-<link rel="stylesheet" href="style.css?v=43.0">
-<link rel="stylesheet" href="perf.css?v=43.0">
+<link rel="stylesheet" href="style.css?v=36.4">
+<link rel="stylesheet" href="perf.css?v=36.4">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#3a7bd5">
 <meta name="mobile-web-app-capable" content="yes">
@@ -18,6 +18,13 @@
 <style>#toast{z-index:10050 !important;}</style>
 </head>
 <body>
+<!-- Vislta 开场动画遮罩（~2.6s 后自动淡出并由 JS 移除） -->
+<div id="splashOverlay">
+  <div class="splash-logo"><span style="--i:0">V</span><span style="--i:1">i</span><span style="--i:2">s</span><span style="--i:3">l</span><span style="--i:4">t</span><span style="--i:5">a</span></div>
+  <div class="splash-tag">相见 · 陪伴 · 倾听</div>
+  <div class="splash-dots"><i></i><i></i><i></i></div>
+</div>
+
 <!-- 全局分类下拉菜单 -->
 <div class="global-group-menu" id="globalGroupMenu">
   <div onclick="event.stopPropagation(); editWordGroup(currentMenuGroupId)">
@@ -30,80 +37,12 @@
     <i class="fas fa-trash"></i> 删除分类
   </div>
 </div>
-<input type="file" id="hsIconFileInput" accept="image/*" style="display:none" onchange="hsIconFilePicked(this)">
 <div id="app">
   <!-- 页面容器 -->
   <div class="page-container" id="pageContainer">
-    <!-- 手机主屏 -->
-    <div class="page active" id="homePage">
-      <div class="hs-snow" aria-hidden="true"></div>
-      <div class="island" aria-hidden="true"></div>
-      <div class="hs-status">
-        <span id="homeDateTop">--月--日</span>
-        <span class="sb-right">
-          <svg viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
-          <svg viewBox="0 0 16 12" fill="currentColor"><path d="M8 2.2c2.3 0 4.4.9 6 2.4l1.3-1.4A10.4 10.4 0 0 0 8 .3 10.4 10.4 0 0 0 .7 3.2L2 4.6a8.5 8.5 0 0 1 6-2.4zm0 3.7c1.3 0 2.5.5 3.4 1.3l1.3-1.4A6.8 6.8 0 0 0 8 4a6.8 6.8 0 0 0-4.7 1.8l1.3 1.4C5.5 6.4 6.7 5.9 8 5.9zm0 3.6a1.3 1.3 0 1 0 0 2.5 1.3 1.3 0 0 0 0-2.5z"/></svg>
-          <span id="homeBattery">--%</span>
-        </span>
-      </div>
-      <div class="hs-pages" id="homePages">
-        <div class="hspage">
-          <div class="hs-hero">
-            <div class="hs-time" id="homeClock">--:--</div>
-            <div class="hs-meta">
-              <div class="hs-greet-badge"><span id="hsGreet">晚上好</span></div>
-              <div class="hs-motto">我在。</div>
-            </div>
-          </div>
-          <button class="hs-search" onclick="openGlobalSearch()"><i class="fas fa-search"></i><span>搜索聊天、联系人、信件…</span></button>
-          <div class="hs-widgets" id="homeWidgets">
-            <button class="hs-today" data-wg="today" onclick="homeOpen('anniversary')">
-              <span class="hs-today-k">TODAY</span>
-              <span class="hs-today-d" id="hsTodayDay">--</span>
-              <span class="hs-today-n" id="hsAnniv">今天没有安排</span>
-            </button>
-            <button class="hs-now" data-wg="music" onclick="homeOpen('music')">
-              <span class="hs-now-k">NOW PLAYING</span>
-              <span class="hs-now-t" id="wgSong">还没在听歌</span>
-              <span class="hs-now-s" id="wgArtist">点开播放器选一首</span>
-              <span class="hs-now-play" onclick="event.stopPropagation();toggleMusicPlay()"><i class="fas fa-play" id="hsMiniPlay"></i></span>
-            </button>
-          </div>
-          <div class="hs-lyric" id="homeLyric" style="display:none;"><i class="fas fa-music"></i><span id="homeLyricText"></span></div>
-          <div class="hs-grid" id="homeGrid1"></div>
-        </div>
-        <div class="hspage">
-          <div class="hspage-title">全部应用</div>
-          <div class="hs-grid hs-grid-top" id="homeGrid2"></div>
-        </div>
-        <div class="hspage">
-          <div class="hspage-title">小工具</div>
-          <button class="hs-card" onclick="homeOpenLatest()">
-            <span class="hs-card-k">最近会话</span>
-            <span class="hs-card-t" id="hsConvName">还没有会话</span>
-            <span class="hs-card-s" id="hsConvPreview"></span>
-          </button>
-          <button class="hs-card" onclick="homeOpen('together')">
-            <span class="hs-card-k">一起听</span>
-            <span class="hs-card-t" id="hsTgTitle">还没人在听</span>
-            <span class="hs-card-s" id="hsTgSub">点这里发起</span>
-          </button>
-          <button class="hs-card" onclick="homeOpen('anniversary')">
-            <span class="hs-card-k">纪念日</span>
-            <span class="hs-card-t" id="hsAnniv2">今天没有安排</span>
-            <span class="hs-card-s">点开看看</span>
-          </button>
-        </div>
-      </div>
-      <div class="hs-dots" id="homeDots">
-        <button class="on" onclick="homeGoPage(0)" aria-label="第 1 页"></button>
-        <button onclick="homeGoPage(1)" aria-label="第 2 页"></button>
-        <button onclick="homeGoPage(2)" aria-label="第 3 页"></button>
-      </div>
-      <nav class="hs-dock" id="homeDock" aria-label="常用应用"></nav>
-    </div>
+    
     <!-- 聊天页面 -->
-    <div class="page" id="chatPage">
+    <div class="page active" id="chatPage">
       <!-- 会话侧边栏 -->
       <div class="conversation-sidebar" id="conversationSidebar">
         <div class="sidebar-header">
@@ -116,9 +55,6 @@
           </div>
           <div class="quick-add-btn group-btn" onclick="openCreateGroupModal()" title="创建群聊">
             <i class="fas fa-users"></i><span class="btn-label">群聊</span>
-          </div>
-          <div class="quick-add-btn" onclick="markAllConversationsRead()" title="全部已读">
-            <i class="fas fa-check-double"></i><span class="btn-label">已读</span>
           </div>
         </div>
         <div class="conversation-list" id="conversationList"></div>
@@ -140,7 +76,6 @@
               <div class="dropdown-menu" id="chatMenu">
                 <div class="dropdown-item" onclick="pokeContact()"><i class="fas fa-hand-pointer"></i>戳一戳</div>
                 <div class="dropdown-item" onclick="openChatSettingsHub()"><i class="fas fa-cog"></i>设置中心</div>
-                <div class="dropdown-item" onclick="openChatDateJump()"><i class="fas fa-calendar-day"></i>按日期跳转</div>
                 <div class="dropdown-item" onclick="viewContactInfo()"><i class="fas fa-info-circle"></i>查看资料</div>
                 <div class="dropdown-item" onclick="openTaHeartForCurrent()"><i class="fas fa-heart" style="color:#e8456a;"></i>TA 的心动</div>
                 <div class="dropdown-item danger" onclick="clearChatHistory()"><i class="fas fa-trash"></i>清空聊天记录</div>
@@ -264,30 +199,6 @@
       <div class="settings-list" id="settingsList">
       <div class="settings-group">
         <div class="settings-group-title">显示</div>
-        <div class="setting-item" onclick="toggleDesktopMode()">
-          <div class="setting-icon"><i class="fas fa-mobile-alt"></i></div>
-          <div class="setting-content">
-            <div class="setting-label">手机模式</div>
-            <div class="setting-desc">手机模式：全屏桌面、无底部标签；关掉就是原来的五标签界面</div>
-          </div>
-          <div class="setting-value" id="desktopModeState" style="font-size:12px;color:var(--text-tertiary);">开</div>
-        </div>
-        <div class="setting-item" onclick="openPhoneThemeModal()">
-          <div class="setting-icon"><i class="fas fa-palette"></i></div>
-          <div class="setting-content">
-            <div class="setting-label">手机模式主题</div>
-            <div class="setting-desc">壁纸、主色、深浅色、图标圆角、雪花、时钟、字号</div>
-          </div>
-          <i class="fas fa-chevron-right setting-arrow"></i>
-        </div>
-        <div class="setting-item" onclick="togglePowerSave()">
-          <div class="setting-icon"><i class="fas fa-bolt"></i></div>
-          <div class="setting-content">
-            <div class="setting-label">省电模式</div>
-            <div class="setting-desc">关掉雪花、毛玻璃模糊和淡入动画；聊天和通知照常</div>
-          </div>
-          <div class="setting-value" id="powerSaveState" style="font-size:12px;color:var(--text-tertiary);">标准</div>
-        </div>
         <div class="setting-item" onclick="toggleFullscreen()">
           <div class="setting-icon"><i class="fas fa-expand"></i></div>
           <div class="setting-content">
@@ -339,13 +250,6 @@
                 <div class="setting-desc">根据系统设置自动切换</div>
               </div>
               <div class="toggle" id="autoThemeToggle"></div>
-            </div>
-            <div class="setting-item">
-              <div class="setting-content" style="padding-left:60px;">
-                <div class="setting-label">定时深色</div>
-                <div class="setting-desc">19:00 到次日 07:00 自动深色</div>
-              </div>
-              <div class="toggle" id="timeThemeToggle"></div>
             </div>
             <div class="setting-item" style="flex-direction:column;align-items:stretch;gap:10px;padding-left:60px;padding-right:16px;">
               <div>
@@ -1399,12 +1303,8 @@
     </div>
   </div>
   
-  <!-- 手机模式返回箭头（不画系统三键，只留这一枚） -->
-  <button id="phoneBackBtn" class="phone-back-btn" onclick="phoneBack()" aria-label="返回">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
-  </button>
   <!-- 底部Tab栏 -->
-  <div class="tabbar" style="display:none;">
+  <div class="tabbar">
     <div class="tab-item active" data-page="chat">
       <i class="fas fa-comment-dots"></i>
       <span>聊天</span>
@@ -1480,86 +1380,15 @@
 </div>
 
 <!-- 图片预览 -->
-<div class="image-preview" id="imagePreview" onclick="closeImagePreview()" ontouchstart="imagePreviewTouchStart(event)" ontouchend="imagePreviewTouchEnd(event)">
+<div class="image-preview" id="imagePreview" onclick="closeImagePreview()">
   <div class="close-btn"><i class="fas fa-times"></i></div>
-  <button class="img-nav prev" id="imgPrevBtn" onclick="event.stopPropagation();imagePreviewStep(-1)" aria-label="上一张"><i class="fas fa-chevron-left"></i></button>
   <img id="previewImage" src="" alt="">
-  <button class="img-nav next" id="imgNextBtn" onclick="event.stopPropagation();imagePreviewStep(1)" aria-label="下一张"><i class="fas fa-chevron-right"></i></button>
 </div>
 
 <!-- Toast -->
 <div class="toast" id="toast"></div>
 
 
-<!-- v38.0 独立音乐播放器 App -->
-<div id="musicApp" class="mapp">
-  <div class="mapp-bg" id="mapBg"></div>
-  <div class="mapp-shade"></div>
-  <div class="mapp-top">
-    <button class="mapp-tbtn" onclick="closeMusicApp()" aria-label="返回"><i class="fas fa-chevron-down"></i></button>
-    <div class="mapp-head"><div class="mapp-title" id="mapTitle">还没选歌</div><div class="mapp-artist" id="mapArtist">—</div></div>
-    <button class="mapp-tbtn" onclick="openMusicAppTogether()" aria-label="一起听"><i class="fas fa-headphones"></i></button>
-  </div>
-  <div class="mapp-body">
-    <div class="mapp-disc-wrap">
-      <div class="mapp-disc" id="mapDisc"><div class="mapp-disc-cover" id="mapCover"><i class="fas fa-music"></i></div></div>
-    </div>
-    <div class="mapp-lyrics">
-      <div class="ly on" id="mapLyric">歌词暂缺</div>
-      <div class="ly">静听就好</div>
-    </div>
-  </div>
-  <div class="mapp-progress">
-    <span id="mapCur">0:00</span>
-    <input id="mapSeek" type="range" min="0" max="1000" value="0" oninput="musicAppSeek(this.value)">
-    <span id="mapDur">0:00</span>
-  </div>
-  <div class="mapp-ctrl">
-    <button class="mapp-cbtn" id="mapModeBtn" onclick="cycleMusicMode()" title="顺序播放"><i class="fas fa-list-ol"></i></button>
-    <button class="mapp-cbtn big" onclick="musicPrev()"><i class="fas fa-step-backward"></i></button>
-    <button class="mapp-play" id="mapPlayBtn" onclick="toggleMusicPlay()"><i class="fas fa-play" id="mapPlayIcon"></i></button>
-    <button class="mapp-cbtn big" onclick="musicNext()"><i class="fas fa-step-forward"></i></button>
-    <button class="mapp-cbtn" onclick="toggleMusicAppList()" title="播放列表"><i class="fas fa-list-ul"></i></button>
-  </div>
-  <div class="mapp-foot">
-    <button class="mapp-fbtn" onclick="musicAppLike()"><i class="far fa-heart" id="mapHeart"></i></button>
-    <button class="mapp-fbtn" onclick="openMusicSleepModal()" title="定时关闭"><i class="fas fa-clock" id="mapSleepIcon"></i></button>
-    <button class="mapp-fbtn" onclick="toggleMusicAppList()"><i class="fas fa-music"></i></button>
-    <button class="mapp-fbtn" onclick="closeMusicApp();openMusicSheet()"><i class="fas fa-sliders"></i></button>
-  </div>
-  <div class="map-together" id="mapTogether">
-    <div class="map-tg-top">
-      <button class="mapp-tbtn" onclick="closeMusicAppTogether()" aria-label="返回"><i class="fas fa-chevron-left"></i></button>
-      <div class="map-tg-heading">一起听</div>
-      <span style="width:40px;"></span>
-    </div>
-    <div class="map-tg-main" id="mapTgMain">
-      <div class="map-tg-people"><div class="map-tg-av" id="mapTgMe"></div><i class="fas fa-link" style="font-size:12px;opacity:.5;"></i><div class="map-tg-av" id="mapTgPeer"></div></div>
-      <div class="map-tg-disc"><i class="fas fa-headphones"></i></div>
-      <div class="map-tg-name" id="mapTgName">—</div>
-      <div class="map-tg-artist" id="mapTgArtist"></div>
-      <div class="map-tg-peerline" id="mapTgPeerLine"></div>
-      <div class="map-tg-progress"><span id="mapTgCur">0:00</span><input id="mapTgSeek" type="range" min="0" max="1000" value="0" oninput="musicAppTgSeek(this.value)"><span id="mapTgDur">--:--</span></div>
-      <div class="map-tg-ctrl">
-        <button class="map-tg-btn" onclick="togetherSwitchAsk()"><i class="fas fa-arrows-rotate"></i> 换歌</button>
-        <button class="map-tg-btn primary" id="mapTgPlay" onclick="toggleTogetherPlay()"><i class="fas fa-pause"></i></button>
-        <button class="map-tg-btn danger" onclick="endTogether()">结束</button>
-      </div>
-    </div>
-    <div class="map-tg-empty" id="mapTgEmpty" style="display:none;">
-      <div class="map-tg-empty-ic"><i class="fas fa-headphones"></i></div>
-      <div class="map-tg-empty-t">还没有一起听</div>
-      <div class="map-tg-empty-s">选一个人，从歌单里挑一首发过去</div>
-      <div class="map-tg-contacts" id="mapTgContacts"></div>
-      <div class="map-tg-songs" id="mapTgSongs" style="display:none;"></div>
-    </div>
-  </div>
-  <div class="mapp-list" id="mapList">
-    <div class="mapp-list-head"><span>播放列表</span><button onclick="toggleMusicAppList()"><i class="fas fa-times"></i></button></div>
-    <div class="mapp-list-body" id="mapListBody"></div>
-    <div class="mapp-list-foot"><button onclick="closeMusicApp();openMusicSheet()">管理歌单 / 添加歌曲</button></div>
-  </div>
-</div>
 <!-- 音乐悬浮按钮 -->
 <div id="musicFab" title="拖动可移动，点一下开音乐" style="touch-action:none;cursor:grab;position:fixed;right:12px;bottom:84px;z-index:9000;width:44px;height:44px;border-radius:50%;background:rgba(28,28,32,.5);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer;font-size:14px;"><i class="fas fa-music"></i></div>
 
@@ -1568,7 +1397,7 @@
   <div style="flex:0 0 auto;padding:8px 0 8px;display:flex;justify-content:center;"><div style="width:38px;height:4px;border-radius:2px;background:var(--border-color,#ddd);"></div></div>
   <div style="flex:0 0 auto;padding:2px 16px 4px;display:flex;align-items:center;justify-content:space-between;">
     <div style="font-size:14px;font-weight:600;">音乐<span style="font-size:10px;color:var(--text-tertiary);font-weight:400;margin-left:6px;">网易云</span></div>
-    <div style="display:flex;align-items:center;gap:4px;"><div onclick="closeMusicSheet();openMusicApp()" title="全屏播放" style="cursor:pointer;padding:4px 8px;color:var(--text-tertiary);font-size:13px;"><i class="fas fa-expand"></i></div><div onclick="hideMusicFab()" title="隐藏悬浮按钮" style="cursor:pointer;padding:4px 8px;color:var(--text-tertiary);font-size:13px;"><i class="fas fa-eye-slash"></i></div><div onclick="closeMusicSheet()" style="cursor:pointer;padding:4px 8px;color:var(--text-tertiary);font-size:14px;">&#10005;</div></div>
+    <div style="display:flex;align-items:center;gap:4px;"><div onclick="hideMusicFab()" title="隐藏悬浮按钮" style="cursor:pointer;padding:4px 8px;color:var(--text-tertiary);font-size:13px;"><i class="fas fa-eye-slash"></i></div><div onclick="closeMusicSheet()" style="cursor:pointer;padding:4px 8px;color:var(--text-tertiary);font-size:14px;">&#10005;</div></div>
   </div>
   <div style="flex:0 0 auto;display:flex;gap:6px;align-items:center;padding:0 10px 8px;">
     <select id="musicListSelect" class="input" style="flex:1;min-width:0;font-size:12px;padding:7px 8px;" onchange="switchMusicList(this.value)"></select>
@@ -1610,30 +1439,26 @@
 
 <!-- v35.1 一起听面板 -->
 <div id="togetherMask" onclick="minimizeTogether()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.18);z-index:9190;"></div>
-<div id="togetherPanel" class="tgf">
-  <div class="tgf-top">
-    <button class="tgf-icon" onclick="minimizeTogether()" aria-label="收起"><i class="fas fa-chevron-down"></i></button>
-    <div class="tgf-meta" id="tgMeta">相距 -- 公里 · 一起听了 0 小时 0 分钟</div>
-    <button class="tgf-icon" onclick="toggleTogetherChat()" aria-label="聊天"><i class="fas fa-comment-dots"></i></button>
-  </div>
+<div id="togetherPanel" style="position:fixed;left:50%;bottom:0;transform:translate(-50%,110%);transition:transform .3s cubic-bezier(.2,.8,.2,1);width:min(480px,100vw);background:var(--bg-secondary,#fff);border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.3);z-index:9200;padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px;">
+  <div class="tg-head"><span><i class="fas fa-headphones"></i> 一起听</span><span style="display:flex;gap:14px;align-items:center;"><i class="fas fa-chevron-down" style="color:var(--text-tertiary);cursor:pointer;" onclick="minimizeTogether()"></i><i class="fas fa-times" style="color:var(--text-tertiary);cursor:pointer;" onclick="closeTogetherPanel()"></i></span></div>
   <div class="tg-people"><div id="tgMeAv"></div><div class="tg-link"><i class="fas fa-wave-square"></i></div><div id="tgPeerAv"></div></div>
-  <div class="tgf-body">
-    <div class="tgf-disc"><i class="fas fa-music"></i></div>
-    <div class="tgf-lyric" id="tgLyric">歌词暂缺</div>
-    <div class="tgf-title" id="tgTitle">还没开始</div>
-    <div class="tgf-artist" id="tgArtist"></div>
-    <div class="tgf-progress"><span id="tgCur">0:00</span><input id="tgSeek" type="range" min="0" max="1000" value="0" oninput="seekTogether(this.value)"><span id="tgDur">--:--</span></div>
-    <div class="tg-note" id="tgNote">在另一边听着</div>
-    <div class="tg-ctrl">
-      <button class="tg-btn" onclick="togetherSwitchAsk()"><i class="fas fa-arrows-rotate"></i> 换歌</button>
-      <button class="tg-btn primary" id="tgPlayBtn" style="flex:0 0 56px;height:48px;" onclick="toggleTogetherPlay()"><i class="fas fa-pause"></i></button>
-      <button class="tg-btn danger" onclick="endTogether()">结束</button>
+  <div class="tg-hero">
+    <div class="tg-cover big"><i class="fas fa-music"></i></div>
+    <div style="flex:1;min-width:0;">
+      <div class="tg-name" id="tgTitle">还没开始</div>
+      <div class="tg-sub" id="tgArtist"></div>
     </div>
   </div>
-  <div class="tgf-chat" id="tgChat">
-    <div class="tgf-chat-head"><span>一起听 · 聊两句</span><button onclick="toggleTogetherChat()"><i class="fas fa-times"></i></button></div>
-    <div class="tgf-chat-list" id="tgChatList"></div>
-    <div class="tgf-chat-bar"><input id="tgChatInput" placeholder="说点什么…"><button onclick="tgChatSend()">发送</button></div>
+  <div class="tg-progress">
+    <span id="tgCur">0:00</span>
+    <input id="tgSeek" type="range" min="0" max="1000" value="0" oninput="seekTogether(this.value)">
+    <span id="tgDur">--:--</span>
+  </div>
+  <div class="tg-note" id="tgNote">在另一边听着</div>
+  <div class="tg-ctrl">
+    <button class="tg-btn" onclick="togetherSwitchAsk()"><i class="fas fa-arrows-rotate"></i> 换歌</button>
+    <button class="tg-btn primary" id="tgPlayBtn" style="flex:0 0 56px;height:48px;" onclick="toggleTogetherPlay()"><i class="fas fa-pause"></i></button>
+    <button class="tg-btn danger" onclick="endTogether()">结束</button>
   </div>
   <div id="togetherAudioBox" style="display:none;"></div>
 </div>
@@ -1643,6 +1468,6 @@
   <span id="tgMiniTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52vw;">一起听</span>
   <button onclick="event.stopPropagation();toggleTogetherPlay()" style="border:none;background:rgba(255,255,255,.18);color:#fff;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;"><i id="tgMiniIcon" class="fas fa-pause"></i></button>
 </div>
-<script src="app.js?v=43.0"></script>
+<script src="app.js?v=36.4"></script>
 </body>
 </html>
