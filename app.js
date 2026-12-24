@@ -24,6 +24,7 @@ const defaultAppData = {
     customColorDark: '',
     customBubbleCss: '',
     autoTheme: false,
+    themeTime: false,
     themeColor: 'blue',
     bubbleStyle: 'standard',
     msgFontSize: 15,
@@ -770,6 +771,8 @@ function applyTheme() {
   
   const autoToggle = document.getElementById('autoThemeToggle');
   if (autoToggle) autoToggle.classList.toggle('active', appData.settings.autoTheme);
+  const timeToggle = document.getElementById('timeThemeToggle');
+  if (timeToggle) timeToggle.classList.toggle('active', appData.settings.themeTime);
   
   // 应用主题配色
   if (appData.settings.themeColor && appData.settings.themeColor !== 'blue') {
@@ -826,6 +829,11 @@ function applyTheme() {
   
   // 应用聊天背景图
   applyChatBg();
+  try {
+    const pt = getPhoneTheme();
+    pt.dark = !!appData.settings.darkMode;
+    if (typeof applyPhoneTheme === 'function') applyPhoneTheme();
+  } catch (e) {}
 }
 
 // 预设背景渐变映射
@@ -1017,13 +1025,20 @@ function applyBubbleSize(level) {
   document.documentElement.style.setProperty('--bubble-max-w', size.img);
 }
 
-function initTheme() {
+function timeThemeDarkNow() {
+  const h = new Date().getHours();
+  return h >= 19 || h < 7;
+}
+function applyAutoThemeMode() {
   if (appData.settings.autoTheme) {
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    appData.settings.darkMode = prefersDark;
+    appData.settings.darkMode = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  } else if (appData.settings.themeTime) {
+    appData.settings.darkMode = timeThemeDarkNow();
   }
+}
+function initTheme() {
+  applyAutoThemeMode();
   applyTheme();
-  
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
     if (appData.settings.autoTheme) {
       appData.settings.darkMode = e.matches;
@@ -1031,6 +1046,12 @@ function initTheme() {
       saveData();
     }
   });
+  setInterval(function () {
+    if (appData.settings.themeTime) {
+      const want = timeThemeDarkNow();
+      if (!!appData.settings.darkMode !== want) { appData.settings.darkMode = want; applyTheme(); saveData(); }
+    }
+  }, 60000);
 }
 
 // ==================== 页面切换 ====================
@@ -1134,25 +1155,25 @@ document.querySelectorAll('.collapsible-header').forEach(header => {
 // ==================== Toggle开关 ====================
 function initToggles() {
   document.getElementById('darkModeToggle').addEventListener('click', function() {
-    if (appData.settings.autoTheme) {
-      appData.settings.autoTheme = false;
-      document.getElementById('autoThemeToggle').classList.remove('active');
-    }
+    appData.settings.autoTheme = false;
+    appData.settings.themeTime = false;
     appData.settings.darkMode = !appData.settings.darkMode;
-    this.classList.toggle('active', appData.settings.darkMode);
     applyTheme();
     saveData();
   });
-  
   document.getElementById('autoThemeToggle').addEventListener('click', function() {
     appData.settings.autoTheme = !appData.settings.autoTheme;
-    this.classList.toggle('active', appData.settings.autoTheme);
-    if (appData.settings.autoTheme) {
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      appData.settings.darkMode = prefersDark;
-      document.getElementById('darkModeToggle').classList.toggle('active', prefersDark);
-      applyTheme();
-    }
+    if (appData.settings.autoTheme) appData.settings.themeTime = false;
+    applyAutoThemeMode();
+    applyTheme();
+    saveData();
+  });
+  const timeThemeToggle = document.getElementById('timeThemeToggle');
+  if (timeThemeToggle) timeThemeToggle.addEventListener('click', function() {
+    appData.settings.themeTime = !appData.settings.themeTime;
+    if (appData.settings.themeTime) appData.settings.autoTheme = false;
+    applyAutoThemeMode();
+    applyTheme();
     saveData();
   });
   
@@ -2829,6 +2850,15 @@ function markConvRead(key) {
 }
 
 // 按会话键清空聊天记录（从会话菜单触发，支持非当前会话）
+function markAllConversationsRead() {
+  let n = 0;
+  Object.keys(appData.unreadMap || {}).forEach(function (k) { n += appData.unreadMap[k] || 0; delete appData.unreadMap[k]; });
+  saveData();
+  renderConversations();
+  try { updateHomeBadges(); updateBadges(); } catch (e) {}
+  showToast(n ? '已全部标为已读' : '现在没有未读');
+}
+
 function clearConvHistoryByKey(key) {
   const records = appData.chatRecords[key] || [];
   if (records.length === 0) {
@@ -2944,6 +2974,22 @@ document.getElementById('convSearch').addEventListener('input', renderConversati
 // 移动端返回按钮
 document.getElementById('chatBackBtn').addEventListener('click', () => {
   document.getElementById('conversationSidebar').classList.add('show');
+});
+
+// 长聊天快速回顶：双击标题 / 点日期分隔
+var chatTitleTapAt = 0;
+function scrollChatToTop() {
+  const c = document.getElementById('chatMessages');
+  if (!c) return;
+  try { c.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { c.scrollTop = 0; }
+}
+document.getElementById('chatTitle').addEventListener('click', function () {
+  const now = Date.now();
+  if (now - chatTitleTapAt < 320) scrollChatToTop();
+  chatTitleTapAt = now;
+});
+document.getElementById('chatMessages').addEventListener('click', function (e) {
+  if (e.target && e.target.closest && e.target.closest('.msg-date-divider')) scrollChatToTop();
 });
 
 // 滚动监听：更新"回到底部"按钮显隐
@@ -3172,7 +3218,18 @@ function renderQuoteBubble(quote, level = 0) {
     (quote.type === 'survey' ? '[问卷]' :
     (quote.content?.substring(0, 30) || ''));
   const nested = (level < 1 && quote.quote) ? renderQuoteBubble(quote.quote, level + 1) : '';
-  return `<div class="bubble quote">${nested}<strong>${sender}：</strong>${content}</div>`;
+  const jump = quote.time ? ' onclick="jumpToQuoted(' + Number(quote.time) + ',event)"' : '';
+  const cls = quote.time ? 'bubble quote quote-jump' : 'bubble quote';
+  return `<div class="${cls}"${jump}>${nested}<strong>${sender}：</strong>${content}</div>`;
+}
+function jumpToQuoted(t, ev) {
+  if (ev && ev.stopPropagation) ev.stopPropagation();
+  const key = (appData.currentChatType === 'group' ? 'group_' : 'contact_') + appData.currentChatId;
+  const recs = appData.chatRecords[key] || [];
+  let idx = -1;
+  for (let i = 0; i < recs.length; i++) { if (Number(recs[i].time) === Number(t)) { idx = i; break; } }
+  if (idx < 0) { showToast('原消息找不到了'); return; }
+  jumpToMsg(idx);
 }
 
 // ===== v34.2 全屏 / 键盘弹起时，按可视高度收 #app =====
@@ -3453,7 +3510,8 @@ function quoteMessageFromMenu() {
   pendingQuote = {
     sender: msg.sender,
     content: msg.type === 'image' ? '[表情包/图片]' : (msg.type === 'survey' ? '[问卷]' : msg.content),
-    type: msg.type
+    type: msg.type,
+    time: msg.time
   };
   renderQuotePreviewBar();
 }
@@ -3734,15 +3792,19 @@ function addMessageTo(chatType, chatId, msg) {
     : (appData.contacts.find(x => x.id === chatId) || {}).msgDnd;
   if (appData.settings.desktopNotify && !isSelf(msg.sender) && !dndConv) {
     let notifyName = '新消息';
+    let notifyIcon = '';
     if (chatType === 'group') {
       const g = appData.groups.find(x => x.id === chatId);
       notifyName = g ? g.name : notifyName;
+      notifyIcon = (g && g.avatar) || '';
     } else {
       const c = appData.contacts.find(x => x.id === chatId);
       notifyName = c ? c.name : notifyName;
+      notifyIcon = (c && c.avatar) || '';
     }
     showNotification(notifyName, msgNotifyPreview(msg), {
       tag: 'chat-' + chatType + '-' + chatId + '-' + Date.now(), force: true, // 同一会话通知替换更新，不堆积
+      icon: notifyIcon || undefined,
       onClick: () => { selectConversation(chatId, chatType); switchPage('chat'); }
     });
   }
@@ -4091,21 +4153,6 @@ function scheduleReply() {
       markMyMsgRead(targetType, targetId, 'read-reply');
     }
     generateReply(targetType, targetId, replyCountMin, replyCountMax, wordsPerMessage);
-    // v36.0：作息口吻
-    if (appData.settings.timeTone) {
-      const _h = new Date().getHours();
-      let _line = '';
-      if (_h >= 23 || _h < 5) _line = randomPick(['这么晚还没睡，快去睡', '夜里凉，早点休息', '熬夜可不行']);
-      else if (_h < 9) _line = randomPick(['早啊', '刚醒，早', '早上好']);
-      else if (_h >= 12 && _h < 14) _line = randomPick(['吃了吗', '中午记得吃饭']);
-      else if (_h >= 21 && _h < 23) _line = randomPick(['早点洗洗睡吧', '今天累不累']);
-      if (_line) {
-        setTimeout(function () {
-          addMessageTo(targetType, targetId, { type: 'text', sender: targetId, time: Date.now(), content: _line });
-          if (isViewingChat(targetType, targetId)) renderChatMessages();
-        }, 900);
-      }
-    }
     if (isViewingChat(targetType, targetId)) renderChatMessages();
   }, delay);
 }
@@ -5264,6 +5311,41 @@ function updateMusicHero() {
       cover.innerHTML = '<i class="fas fa-music"></i>';
     }
   }
+  try { updateMediaSession(); } catch (e) {}
+}
+var mediaSessionBound = false;
+function updateMediaSession() {
+  if (!('mediaSession' in navigator)) return;
+  if (!mediaSessionBound) {
+    mediaSessionBound = true;
+    try {
+      navigator.mediaSession.setActionHandler('play', function () { toggleMusicPlay(); });
+      navigator.mediaSession.setActionHandler('pause', function () { toggleMusicPlay(); });
+      navigator.mediaSession.setActionHandler('previoustrack', function () { musicPrev(); });
+      navigator.mediaSession.setActionHandler('nexttrack', function () { musicNext(); });
+    } catch (e) {}
+  }
+  var m = null;
+  try { m = findCurrentMusic(); } catch (e) {}
+  var au = document.getElementById('musicAudio');
+  var playing = !!(au && !au.paused);
+  if (!m) {
+    try { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; } catch (e) {}
+    document.title = 'Vislta';
+    return;
+  }
+  try {
+    if (window.MediaMetadata) {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: m.name || '未知歌曲',
+        artist: m.artist || '',
+        album: 'Vislta',
+        artwork: m.pic ? [{ src: m.pic, sizes: '512x512', type: 'image/jpeg' }] : []
+      });
+    }
+    navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+  } catch (e) {}
+  document.title = (playing ? '▶ ' : '') + (m.name || '音乐') + ' · Vislta';
 }
 
 function setMusicPlayIcon(playing) {
@@ -5272,6 +5354,7 @@ function setMusicPlayIcon(playing) {
   const hmp = document.getElementById('hsMiniPlay');
   if (hmp) hmp.className = 'fas fa-' + (playing ? 'pause' : 'play');
   try { if (typeof syncMusicApp === 'function') syncMusicApp(); } catch (e) {}
+  try { updateMediaSession(); } catch (e) {}
 }
 
 function updateMusicProgress() {
@@ -5375,6 +5458,42 @@ function toggleMusicPlay() {
     au.pause();
   }
   setMusicPlayIcon(!au.paused);
+}
+
+var musicSleepTimer = null, musicSleepUntil = 0;
+function updateMusicSleepIcon() {
+  var ic = document.getElementById('mapSleepIcon');
+  if (ic) ic.className = 'fas fa-clock' + (musicSleepTimer ? ' sleep-on' : '');
+}
+function clearMusicSleep() {
+  if (musicSleepTimer) clearTimeout(musicSleepTimer);
+  musicSleepTimer = null; musicSleepUntil = 0;
+  updateMusicSleepIcon();
+}
+function setMusicSleep(min) {
+  clearMusicSleep();
+  if (!min) { showToast('已关闭音乐定时'); return; }
+  musicSleepUntil = Date.now() + min * 60000;
+  musicSleepTimer = setTimeout(function () {
+    var au = document.getElementById('musicAudio');
+    if (au && !au.paused) au.pause();
+    try { setMusicPlayIcon(false); syncMusicApp(); } catch (e) {}
+    musicSleepTimer = null; musicSleepUntil = 0; updateMusicSleepIcon();
+    showToast('定时到了，音乐已停');
+  }, min * 60000);
+  updateMusicSleepIcon();
+  showToast(min + ' 分钟后自动停');
+}
+function openMusicSleepModal() {
+  var left = musicSleepUntil ? Math.max(1, Math.ceil((musicSleepUntil - Date.now()) / 60000)) : 0;
+  var body = '<div class="pt-note" style="text-align:center;margin-bottom:12px;">' +
+    (left ? ('还有约 ' + left + ' 分钟自动停') : '现在没有定时') + '</div>' +
+    '<div class="pt-chips" style="justify-content:center;">' +
+    '<button class="pt-chip" onclick="setMusicSleep(15);closeModal(window.currentModalId)">15 分钟</button>' +
+    '<button class="pt-chip" onclick="setMusicSleep(30);closeModal(window.currentModalId)">30 分钟</button>' +
+    '<button class="pt-chip" onclick="setMusicSleep(60);closeModal(window.currentModalId)">60 分钟</button>' +
+    '</div>';
+  window.currentModalId = showModal('音乐定时关闭', body, '<button class="btn btn-secondary" onclick="clearMusicSleep();closeModal(window.currentModalId)">取消定时</button>');
 }
 
 function musicStep(delta) {
@@ -6358,8 +6477,7 @@ const SETTINGS_HUB_ITEMS = [
   { action: 'globalSearch', icon: 'fa-magnifying-glass', title: '全局搜索' },
   { action: 'funMenu', icon: 'fa-dice', title: '小互动' },
   { action: 'anniversary', icon: 'fa-calendar-days', title: '纪念日' },
-  { action: 'timeTone', icon: 'fa-moon', title: '作息口吻' },
-  { action: 'autoBackup', icon: 'fa-cloud-arrow-up', title: '自动备份' }
+  { action: 'autoBackup', icon: 'fa-cloud-arrow-up', title: '数据备份' }
 ];
 
 function openChatSettingsHub() {
@@ -6389,7 +6507,6 @@ function openChatSettingsHub() {
         if (it.action === 'globalSearch') { openGlobalSearch(); return; }
         if (it.action === 'funMenu') { openFunMenu(); return; }
         if (it.action === 'anniversary') { openAnniversaryModal(); return; }
-        if (it.action === 'timeTone') { toggleTimeTone(); return; }
         if (it.action === 'autoBackup') { openAutoBackupModal(); return; }
         return;
       }
@@ -7381,11 +7498,44 @@ document.getElementById('imageUpload').addEventListener('change', (e) => {
 });
 
 // ==================== 图片预览 ====================
-function openImagePreview(src) {
-  document.getElementById('previewImage').src = src;
+var imagePreviewList = [], imagePreviewIdx = 0, imagePreviewTouchX = null;
+function openImagePreview(src, list) {
+  if (Array.isArray(list) && list.length) {
+    imagePreviewList = list.slice();
+  } else {
+    imagePreviewList = [];
+    try {
+      const key = (appData.currentChatType === 'group' ? 'group_' : 'contact_') + appData.currentChatId;
+      const recs = appData.chatRecords[key] || [];
+      recs.forEach(function (m) {
+        if (m && m.type === 'image' && m.content && !m.recalled && imagePreviewList.indexOf(m.content) < 0) imagePreviewList.push(m.content);
+      });
+    } catch (e) {}
+    if (!imagePreviewList.length) imagePreviewList = [src];
+  }
+  imagePreviewIdx = imagePreviewList.indexOf(src);
+  if (imagePreviewIdx < 0) { imagePreviewList.unshift(src); imagePreviewIdx = 0; }
+  showImagePreviewAt(imagePreviewIdx);
   document.getElementById('imagePreview').classList.add('show');
 }
-
+function showImagePreviewAt(i) {
+  if (!imagePreviewList.length) return;
+  imagePreviewIdx = (i + imagePreviewList.length) % imagePreviewList.length;
+  const img = document.getElementById('previewImage');
+  if (img) img.src = imagePreviewList[imagePreviewIdx];
+  const prev = document.getElementById('imgPrevBtn'), next = document.getElementById('imgNextBtn');
+  const many = imagePreviewList.length > 1;
+  if (prev) prev.style.display = many ? 'flex' : 'none';
+  if (next) next.style.display = many ? 'flex' : 'none';
+}
+function imagePreviewStep(delta) { showImagePreviewAt(imagePreviewIdx + delta); }
+function imagePreviewTouchStart(e) { if (e.touches && e.touches[0]) imagePreviewTouchX = e.touches[0].clientX; }
+function imagePreviewTouchEnd(e) {
+  if (imagePreviewTouchX === null || !e.changedTouches || !e.changedTouches[0]) return;
+  const dx = e.changedTouches[0].clientX - imagePreviewTouchX;
+  imagePreviewTouchX = null;
+  if (Math.abs(dx) > 45) { imagePreviewStep(dx < 0 ? 1 : -1); }
+}
 function closeImagePreview() {
   document.getElementById('imagePreview').classList.remove('show');
 }
@@ -9543,6 +9693,16 @@ function registerNotificationWorker() {
   if (swRegisterPromise) return swRegisterPromise;
   swRegisterPromise = navigator.serviceWorker.register('sw.js')
     .then(function (reg) {
+      try {
+        if (reg.waiting && navigator.serviceWorker.controller) setTimeout(showAppUpdatePrompt, 1600);
+        reg.addEventListener('updatefound', function () {
+          var nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', function () {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) showAppUpdatePrompt();
+          });
+        });
+      } catch (e) {}
       return Promise.race([
         navigator.serviceWorker.ready,
         new Promise(function (resolve) {
@@ -9555,6 +9715,15 @@ function registerNotificationWorker() {
       return null;
     });
   return swRegisterPromise;
+}
+
+var updatePromptShown = false;
+function showAppUpdatePrompt() {
+  if (updatePromptShown) return;
+  updatePromptShown = true;
+  window.currentModalId = showModal('新版本',
+    '<div style="font-size:13px;line-height:1.7;color:var(--text-secondary);">新版本已经下好，刷新一下就能用。</div>',
+    '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">稍后</button><button class="btn btn-primary" onclick="location.reload()">刷新</button>');
 }
 
 function requestNotificationPermission() {
@@ -11917,9 +12086,36 @@ function runMsgSearch() {
   results.style.display = 'block';
 }
 
+function openChatDateJump() {
+  if (!appData.currentChatId) { showToast('先选一个会话'); return; }
+  const key = (appData.currentChatType === 'group' ? 'group_' : 'contact_') + appData.currentChatId;
+  const recs = appData.chatRecords[key] || [];
+  const seen = {}, list = [];
+  recs.forEach(function (m, i) {
+    if (!m || m.recalled) return;
+    const label = formatDateDivider(m.time);
+    if (label && !seen[label]) { seen[label] = 1; list.push({ label: label, idx: i }); }
+  });
+  if (!list.length) { showToast('还没有聊天记录'); return; }
+  const body = '<div class="survey-date-jump">' + list.map(function (x, i) {
+    return '<button class="tg-btn" style="margin:4px 0;width:100%;" onclick="closeModal(window.currentModalId);jumpToMsg(' + x.idx + ')">' + escapeHtml(x.label) + '</button>';
+  }).join('') + '</div>';
+  window.currentModalId = showModal('按日期跳转', body, '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>');
+}
+
 function jumpToMsg(idx) {
   const container = document.getElementById('chatMessages');
-  const row = container.querySelector(`[data-msg-index="${idx}"]`);
+  let row = container.querySelector(`[data-msg-index="${idx}"]`);
+  let guard = 0;
+  while (!row && guard < 200) {
+    const before = msgRenderOffset;
+    msgRenderOffset += 80;
+    skipAutoScrollOnce = true;
+    try { renderChatMessages(); } catch (e) { break; }
+    row = container.querySelector(`[data-msg-index="${idx}"]`);
+    if (msgRenderOffset === before) break;
+    guard++;
+  }
   if (!row) { showToast('消息已不在当前视图'); return; }
   container.querySelectorAll('.msg-row.search-hit').forEach(r => r.classList.remove('search-hit'));
   row.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -12521,7 +12717,7 @@ function renderAdvToolsPanel() {
 function resetThemeStyleOnly() {
   if (!confirm('确定重置主题样式配置吗？（主题色/深色模式/气泡样式/字体大小/背景等将恢复默认，业务数据不受影响）')) return;
   const keep = {
-    themeColor: 'blue', darkMode: false, autoTheme: false,
+    themeColor: 'blue', darkMode: false, autoTheme: false, themeTime: false,
     bubbleStyle: 'standard', msgFontSize: 15, bubbleSizeLevel: 1, avatarSize: 42,
     chatBgImage: '', chatBgPreset: 'none', chatBgOpacity: 20, chatBgBlur: 0, chatBgMode: 'cover',
     callBgImage: '', callBgPreset: 'none', callBgOverlay: 45
@@ -13394,13 +13590,6 @@ function checkAnniversaries() {
   });
 }
 
-// ---- ⑬ 作息口吻 ----
-function toggleTimeTone() {
-  appData.settings.timeTone = !appData.settings.timeTone;
-  saveData();
-  showToast(appData.settings.timeTone ? '作息口吻：开' : '作息口吻：关');
-}
-
 // ---- ⑥ 自动备份 ----
 function backupTodayStr() {
   const d = new Date();
@@ -13420,19 +13609,36 @@ function doAutoBackup(manual) {
   if (manual) showToast('已备份 ' + date);
 }
 function autoBackupTick() {
-  if (!appData.settings.autoBackup) return;
-  if (appData.settings.lastAutoBackup === backupTodayStr()) return;
-  doAutoBackup(false);
+  const day = backupTodayStr();
+  try {
+    if (localStorage.getItem('vislta_backup_remind_day') === day) return;
+    localStorage.setItem('vislta_backup_remind_day', day);
+  } catch (e) {}
+  showBackupReminder();
+}
+function showBackupReminder() {
+  const old = document.getElementById('backupRemindBar');
+  if (old) old.remove();
+  const bar = document.createElement('div');
+  bar.id = 'backupRemindBar';
+  bar.innerHTML = '<span><i class="fas fa-cloud-arrow-up"></i> 今天还没备份</span>' +
+    '<button onclick="openBackupRemindModal()">去备份</button>' +
+    '<button class="x" aria-label="关闭" onclick="document.getElementById(\'backupRemindBar\').remove()"><i class="fas fa-times"></i></button>';
+  document.body.appendChild(bar);
+}
+function openBackupRemindModal() {
+  const bar = document.getElementById('backupRemindBar');
+  if (bar) bar.remove();
+  openAutoBackupModal();
 }
 function openAutoBackupModal() {
   const dates = appData.settings.backupDates || [];
   const rows = dates.length ? dates.map(function (d) {
     return '<div class="anniv-row"><div><div class="anniv-name">' + d + '</div></div><button class="tg-mini" onclick="restoreBackup(\'' + d + '\')">恢复</button></div>';
   }).join('') : '<div class="empty-mini">还没有备份</div>';
-  const body = '<div class="setting-desc">每天第一次打开时自动备份一份，最多留 7 份，存在本机的大容量存储里。</div>' +
-    '<div class="anniv-row" style="margin-top:10px;"><div>自动备份</div><button class="tg-mini ' + (appData.settings.autoBackup ? 'primary' : '') + '" onclick="toggleAutoBackup()">' + (appData.settings.autoBackup ? '开着' : '关着') + '</button></div>' +
+  const body = '<div class="setting-desc">每天第一次打开时提醒你手动备份一次，不再自动写入。手动备份最多留 7 份，存在本机的大容量存储里。</div>' +
     '<div style="margin-top:10px;">' + rows + '</div>';
-  window.currentModalId = showModal('自动备份', body, '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button><button class="btn btn-primary" onclick="manualBackup()">立即备份</button>');
+  window.currentModalId = showModal('数据备份', body, '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button><button class="btn btn-primary" onclick="manualBackup()">立即备份</button>');
 }
 function toggleAutoBackup() {
   appData.settings.autoBackup = !appData.settings.autoBackup;
@@ -13963,7 +14169,7 @@ setTimeout(function () {
 
 
 // ==================== 自检 / 诊断（v34.6） ====================
-const SELF_CHECK_VER = '42.0';
+const SELF_CHECK_VER = '43.0';
 const ERR_LOG_KEY = 'vislta_error_log';
 const ERR_LOG_MAX = 80;
 
@@ -14220,6 +14426,13 @@ function getPhoneTheme() {
   if (!t.font) t.font = 'm';
   if (typeof t.lyric !== 'boolean') t.lyric = true;
   if (!t.icons || typeof t.icons !== 'object') t.icons = {};
+  if (!t.widgets || typeof t.widgets !== 'object') t.widgets = { today: true, music: true, lyric: true };
+  if (typeof t.widgets.today !== 'boolean') t.widgets.today = true;
+  if (typeof t.widgets.music !== 'boolean') t.widgets.music = true;
+  if (typeof t.widgets.lyric !== 'boolean') t.widgets.lyric = true;
+  if (!Array.isArray(t.widgetOrder)) t.widgetOrder = ['today', 'music'];
+  if (typeof t.autoColor !== 'boolean') t.autoColor = false;
+  if (!t.customColor) t.customColor = '';
   return t;
 }
 function applyPhoneTheme() {
@@ -14231,16 +14444,55 @@ function applyPhoneTheme() {
   hp.dataset.hsclock = t.clock || 'thin';
   hp.dataset.hsdark = t.dark ? '1' : '0';
   hp.classList.toggle('hs-nosnow', !t.snow);
-  hp.style.setProperty('--hsc', HS_COLORS[t.color] || HS_COLORS.blue);
+  hp.style.setProperty('--hsc', (t.autoColor && t.customColor) ? t.customColor : (HS_COLORS[t.color] || HS_COLORS.blue));
   if (t.wall === 'custom' && t.customWall) {
     hp.style.setProperty('--hs-wall-img', 'url("' + t.customWall + '")');
   }
   document.body.classList.remove('fs-s', 'fs-m', 'fs-l');
   document.body.classList.add('fs-' + (t.font || 'm'));
+  applyHomeWidgetPrefs();
+}
+function applyHomeWidgetPrefs() {
+  var t = getPhoneTheme();
+  var wrap = document.getElementById('homeWidgets');
+  var map = { today: document.querySelector('#homeWidgets .hs-today'), music: document.querySelector('#homeWidgets .hs-now') };
+  if (wrap) {
+    wrap.style.display = (t.widgets.today || t.widgets.music) ? '' : 'none';
+    Object.keys(map).forEach(function (id, i) {
+      var el = map[id];
+      if (!el) return;
+      el.style.display = t.widgets[id] ? '' : 'none';
+      el.style.order = String(t.widgetOrder.indexOf(id) >= 0 ? t.widgetOrder.indexOf(id) : i);
+    });
+  }
+  if (t.widgets.lyric === false) {
+    var ly = document.getElementById('homeLyric');
+    if (ly) ly.style.display = 'none';
+  }
+}
+function toggleHomeWidget(id) {
+  var t = getPhoneTheme();
+  t.widgets[id] = !t.widgets[id];
+  saveData();
+  applyPhoneTheme();
+  if (document.getElementById('ptBody')) renderPhoneThemeBodyInto();
+}
+function swapHomeWidgets() {
+  var t = getPhoneTheme();
+  t.widgetOrder = (t.widgetOrder[0] === 'today') ? ['music', 'today'] : ['today', 'music'];
+  saveData();
+  applyPhoneTheme();
+  if (document.getElementById('ptBody')) renderPhoneThemeBodyInto();
 }
 function setPhoneTheme(k, v) {
   var t = getPhoneTheme();
   t[k] = v;
+  if (k === 'dark') {
+    appData.settings.darkMode = !!v;
+    appData.settings.autoTheme = false;
+    appData.settings.themeTime = false;
+    applyTheme();
+  }
   saveData();
   applyPhoneTheme();
   if (document.getElementById('ptBody')) renderPhoneThemeBodyInto();
@@ -14272,7 +14524,9 @@ function renderPhoneThemeBodyInto() {
     '<div class="pt-row"><div class="pt-label">壁纸</div><div class="pt-chips">' + wallChips +
       '<label class="pt-chip" style="display:inline-block;">从相册选…<input type="file" accept="image/*" style="display:none;" onchange="ptWallFile(this)"></label>' +
     '</div>' + (t.wall === 'custom' ? '<div class="pt-note">正在用相册图片做壁纸</div>' : '') + '</div>' +
-    '<div class="pt-row"><div class="pt-label">主色</div><div class="pt-chips">' + colorSw + '</div></div>' +
+    '<div class="pt-row"><div class="pt-label">主色</div><div class="pt-chips">' + colorSw +
+            '<button class="pt-chip' + (t.autoColor ? ' on' : '') + '" onclick="setPhoneTheme(\'autoColor\',' + (!t.autoColor) + ')">壁纸取色</button>' +
+      '</div></div>' +
     '<div class="pt-row"><div class="pt-label">深浅色</div><div class="pt-chips">' +
       '<button class="pt-chip' + (!t.dark ? ' on' : '') + '" onclick="setPhoneTheme(\'dark\',false)">浅色</button>' +
       '<button class="pt-chip' + (t.dark ? ' on' : '') + '" onclick="setPhoneTheme(\'dark\',true)">深色</button></div></div>' +
@@ -14285,6 +14539,11 @@ function renderPhoneThemeBodyInto() {
     '<div class="pt-row"><div class="pt-label">桌面歌词</div><div class="pt-chips">' +
       '<button class="pt-chip' + (t.lyric ? ' on' : '') + '" onclick="setPhoneTheme(\'lyric\',true)">开</button>' +
       '<button class="pt-chip' + (!t.lyric ? ' on' : '') + '" onclick="setPhoneTheme(\'lyric\',false)">关</button></div></div>' +
+    '<div class="pt-row"><div class="pt-label">桌面小组件</div><div class="pt-chips">' +
+      '<button class="pt-chip' + (t.widgets.today ? ' on' : '') + '" onclick="toggleHomeWidget(\'today\')">今天</button>' +
+      '<button class="pt-chip' + (t.widgets.music ? ' on' : '') + '" onclick="toggleHomeWidget(\'music\')">正在听</button>' +
+      '<button class="pt-chip' + (t.widgets.lyric ? ' on' : '') + '" onclick="toggleHomeWidget(\'lyric\')">歌词</button>' +
+      '<button class="pt-chip" onclick="swapHomeWidgets()">今天 ↔ 正在听</button></div></div>' +
     '<div class="pt-row"><div class="pt-label">桌面图标</div><div class="pt-chips">' +
       '<button class="pt-chip" onclick="resetAllHomeIcons()">全部恢复默认</button></div>' +
       '<div class="pt-note">长按桌面上的单个图标，可以从相册换图或恢复默认。</div></div>';
@@ -14305,6 +14564,15 @@ function ptWallFile(inp) {
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       var durl = c.toDataURL('image/jpeg', 0.72);
       var t = getPhoneTheme();
+      try {
+        var c2 = document.createElement('canvas'); c2.width = 1; c2.height = 1;
+        c2.getContext('2d').drawImage(c, 0, 0, 1, 1);
+        var px = c2.getContext('2d').getImageData(0, 0, 1, 1).data;
+        var cr = Math.min(245, Math.round(px[0] * 0.82 + 35));
+        var cg = Math.min(245, Math.round(px[1] * 0.82 + 35));
+        var cb = Math.min(245, Math.round(px[2] * 0.82 + 35));
+        t.customColor = '#' + [cr, cg, cb].map(function (x) { return x.toString(16).padStart(2, '0'); }).join('');
+      } catch (e2) {}
       t.customWall = durl;
       t.wall = 'custom';
       saveData();
@@ -14326,7 +14594,7 @@ function updateHomeLyric() {
   try { m = findCurrentMusic(); } catch (e) {}
   var au = document.getElementById('musicAudio');
   var playing = !!(au && !au.paused);
-  if (!t.lyric || !m || !playing) { el.style.display = 'none'; return; }
+  if (!t.lyric || t.widgets.lyric === false || !m || !playing) { el.style.display = 'none'; return; }
   el.style.display = 'flex';
   var tx = document.getElementById('homeLyricText');
   if (tx) tx.textContent = '♪ ' + m.name + (m.artist ? (' - ' + m.artist) : '') + ' · 正在听';

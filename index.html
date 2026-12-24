@@ -8,8 +8,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Vislta</title>
 <link rel="stylesheet" href="https://fastly.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
-<link rel="stylesheet" href="style.css?v=42.0">
-<link rel="stylesheet" href="perf.css?v=42.0">
+<link rel="stylesheet" href="style.css?v=43.0">
+<link rel="stylesheet" href="perf.css?v=43.0">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#3a7bd5">
 <meta name="mobile-web-app-capable" content="yes">
@@ -56,13 +56,13 @@
             </div>
           </div>
           <button class="hs-search" onclick="openGlobalSearch()"><i class="fas fa-search"></i><span>搜索聊天、联系人、信件…</span></button>
-          <div class="hs-widgets">
-            <button class="hs-today" onclick="homeOpen('anniversary')">
+          <div class="hs-widgets" id="homeWidgets">
+            <button class="hs-today" data-wg="today" onclick="homeOpen('anniversary')">
               <span class="hs-today-k">TODAY</span>
               <span class="hs-today-d" id="hsTodayDay">--</span>
               <span class="hs-today-n" id="hsAnniv">今天没有安排</span>
             </button>
-            <button class="hs-now" onclick="homeOpen('music')">
+            <button class="hs-now" data-wg="music" onclick="homeOpen('music')">
               <span class="hs-now-k">NOW PLAYING</span>
               <span class="hs-now-t" id="wgSong">还没在听歌</span>
               <span class="hs-now-s" id="wgArtist">点开播放器选一首</span>
@@ -117,6 +117,9 @@
           <div class="quick-add-btn group-btn" onclick="openCreateGroupModal()" title="创建群聊">
             <i class="fas fa-users"></i><span class="btn-label">群聊</span>
           </div>
+          <div class="quick-add-btn" onclick="markAllConversationsRead()" title="全部已读">
+            <i class="fas fa-check-double"></i><span class="btn-label">已读</span>
+          </div>
         </div>
         <div class="conversation-list" id="conversationList"></div>
       </div>
@@ -137,6 +140,7 @@
               <div class="dropdown-menu" id="chatMenu">
                 <div class="dropdown-item" onclick="pokeContact()"><i class="fas fa-hand-pointer"></i>戳一戳</div>
                 <div class="dropdown-item" onclick="openChatSettingsHub()"><i class="fas fa-cog"></i>设置中心</div>
+                <div class="dropdown-item" onclick="openChatDateJump()"><i class="fas fa-calendar-day"></i>按日期跳转</div>
                 <div class="dropdown-item" onclick="viewContactInfo()"><i class="fas fa-info-circle"></i>查看资料</div>
                 <div class="dropdown-item" onclick="openTaHeartForCurrent()"><i class="fas fa-heart" style="color:#e8456a;"></i>TA 的心动</div>
                 <div class="dropdown-item danger" onclick="clearChatHistory()"><i class="fas fa-trash"></i>清空聊天记录</div>
@@ -335,6 +339,13 @@
                 <div class="setting-desc">根据系统设置自动切换</div>
               </div>
               <div class="toggle" id="autoThemeToggle"></div>
+            </div>
+            <div class="setting-item">
+              <div class="setting-content" style="padding-left:60px;">
+                <div class="setting-label">定时深色</div>
+                <div class="setting-desc">19:00 到次日 07:00 自动深色</div>
+              </div>
+              <div class="toggle" id="timeThemeToggle"></div>
             </div>
             <div class="setting-item" style="flex-direction:column;align-items:stretch;gap:10px;padding-left:60px;padding-right:16px;">
               <div>
@@ -1469,9 +1480,11 @@
 </div>
 
 <!-- 图片预览 -->
-<div class="image-preview" id="imagePreview" onclick="closeImagePreview()">
+<div class="image-preview" id="imagePreview" onclick="closeImagePreview()" ontouchstart="imagePreviewTouchStart(event)" ontouchend="imagePreviewTouchEnd(event)">
   <div class="close-btn"><i class="fas fa-times"></i></div>
+  <button class="img-nav prev" id="imgPrevBtn" onclick="event.stopPropagation();imagePreviewStep(-1)" aria-label="上一张"><i class="fas fa-chevron-left"></i></button>
   <img id="previewImage" src="" alt="">
+  <button class="img-nav next" id="imgNextBtn" onclick="event.stopPropagation();imagePreviewStep(1)" aria-label="下一张"><i class="fas fa-chevron-right"></i></button>
 </div>
 
 <!-- Toast -->
@@ -1510,6 +1523,7 @@
   </div>
   <div class="mapp-foot">
     <button class="mapp-fbtn" onclick="musicAppLike()"><i class="far fa-heart" id="mapHeart"></i></button>
+    <button class="mapp-fbtn" onclick="openMusicSleepModal()" title="定时关闭"><i class="fas fa-clock" id="mapSleepIcon"></i></button>
     <button class="mapp-fbtn" onclick="toggleMusicAppList()"><i class="fas fa-music"></i></button>
     <button class="mapp-fbtn" onclick="closeMusicApp();openMusicSheet()"><i class="fas fa-sliders"></i></button>
   </div>
@@ -1629,6 +1643,6 @@
   <span id="tgMiniTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52vw;">一起听</span>
   <button onclick="event.stopPropagation();toggleTogetherPlay()" style="border:none;background:rgba(255,255,255,.18);color:#fff;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;"><i id="tgMiniIcon" class="fas fa-pause"></i></button>
 </div>
-<script src="app.js?v=42.0"></script>
+<script src="app.js?v=43.0"></script>
 </body>
 </html>
