@@ -1082,13 +1082,13 @@ function switchPage(pageName) {
   
   currentPage = pageName;
   window.currentPage = pageName;
+  try { syncPhoneBackBtn(); } catch (e) {}
   
   // 页面特定刷新
   if (pageName === 'contacts') renderContacts();
   if (pageName === 'letters') renderLetters();
   if (pageName === 'moments') { clearMomentsUnread(); renderMomentsPage(); }
   if (pageName === 'settings') { renderAllNewPanels(); updateMyAvatarPreview(); }
-  if (pageName === 'chat') { const _cp3 = document.getElementById('chatPage'); if (_cp3) _cp3.classList.remove('conv-open'); }
   if (pageName === 'home') renderHome();
 }
 
@@ -1105,7 +1105,6 @@ document.getElementById('pageContainer').addEventListener('touchend', (e) => {
   const deltaX = e.changedTouches[0].clientX - touchStartX;
   const deltaY = e.changedTouches[0].clientY - touchStartY;
   
-  if (document.body.classList.contains('phone-mode')) return;
   if (Math.abs(deltaX) > 50 && Math.abs(deltaX) > Math.abs(deltaY)) {
     const tabOrder = ['home', 'chat', 'contacts', 'moments', 'letters', 'settings'];
     const currentIdx = tabOrder.indexOf(currentPage);
@@ -2936,7 +2935,6 @@ function selectConversation(id, type) {
   // 移动端隐藏侧边栏
   if (window.innerWidth <= 640) {
     document.getElementById('conversationSidebar').classList.remove('show');
-    const _cp = document.getElementById('chatPage'); if (_cp) _cp.classList.add('conv-open');
   }
 }
 
@@ -2946,7 +2944,6 @@ document.getElementById('convSearch').addEventListener('input', renderConversati
 // 移动端返回按钮
 document.getElementById('chatBackBtn').addEventListener('click', () => {
   document.getElementById('conversationSidebar').classList.add('show');
-  const _cp2 = document.getElementById('chatPage'); if (_cp2) _cp2.classList.remove('conv-open');
 });
 
 // 滚动监听：更新"回到底部"按钮显隐
@@ -13513,6 +13510,130 @@ setTimeout(function () { try { refreshPeerStatus(); } catch (e) {} }, 1500);
 
 
 // ==================== v37.0：小手机桌面 ====================
+// v42.0 霜蓝线条图标
+var HS_ICON_SVG = {
+  chat: '<path d="M5 5.5h14a1.3 1.3 0 0 1 1.3 1.3v8.4A1.3 1.3 0 0 1 19 16.5H9l-4.5 3v-3H5a1.3 1.3 0 0 1-1.3-1.3V6.8A1.3 1.3 0 0 1 5 5.5z"/><path d="M8 9.5h8M8 12.5h5"/>',
+  contacts: '<circle cx="12" cy="8" r="3.2"/><path d="M5.2 20c.4-4.2 3.1-6.4 6.8-6.4s6.4 2.2 6.8 6.4"/>',
+  moments: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.2"/><path d="M12 3.5v3M20.5 12h-3M12 20.5v-3M3.5 12h3M18 6l-2.1 2.1M6 18l2.1-2.1M18 18l-2.1-2.1M6 6l2.1 2.1"/>',
+  music: '<path d="M9 18V5l10-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+  letters: '<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/>',
+  together: '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4" height="7" rx="1.6"/><rect x="17" y="13" width="4" height="7" rx="1.6"/>',
+  fun: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r=".7" fill="currentColor"/><circle cx="15" cy="9" r=".7" fill="currentColor"/><circle cx="9" cy="15" r=".7" fill="currentColor"/><circle cx="15" cy="15" r=".7" fill="currentColor"/><path d="M12 10.5v3"/>',
+  weather: '<circle cx="9" cy="9" r="3.4"/><path d="M9 3V1.8M9 16.2V15M3 9H1.8M16.2 9H15M4.8 4.8L3.9 3.9M14.1 14.1l-.9-.9M4.8 13.2l-.9.9"/><path d="M8.5 18.5h9a2.7 2.7 0 0 0 .2-5.4 4.2 4.2 0 0 0-8-1.1 3.3 3.3 0 0 0-1.2 6.5z"/>',
+  anniversary: '<rect x="4" y="5.5" width="16" height="15" rx="2.5"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/><path d="M12 17.2s-2.5-1.4-2.5-3.1a1.5 1.5 0 0 1 2.5-1 1.5 1.5 0 0 1 2.5 1c0 1.7-2.5 3.1-2.5 3.1z"/>',
+  survey: '<rect x="5" y="4.5" width="14" height="16" rx="2"/><path d="M9 4.5V3h6v1.5M8.5 9h7M8.5 12.5h7M8.5 16h4"/>',
+  notes: '<path d="M5 19l1-4 9.5-9.5a1.8 1.8 0 0 1 2.6 2.6L8.6 17.6 5 19z"/><path d="M14 6.5l3.5 3.5"/>',
+  favorites: '<path d="M12 3.8l2.6 5.3 5.9.8-4.3 4.2 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.2 5.9-.8z"/>',
+  wallet: '<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v10a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z"/><path d="M15 11h5v4h-5a2 2 0 0 1 0-4z"/><circle cx="16.2" cy="13" r=".6" fill="currentColor"/>',
+  selfcheck: '<path d="M3.5 12h4l2-5 4 10 2.5-5h4.5"/>',
+  backup: '<ellipse cx="12" cy="6.5" rx="7" ry="3"/><path d="M5 6.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5M5 11.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>',
+  settings: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M18 6l-1.4 1.4M7.4 16.6L6 18"/>',
+  calllog: '<path d="M7.2 4.5l2.2 3-1.4 2a15 15 0 0 0 6.5 6.5l2-1.4 3 2.2-1 3.2c-.3.8-1 1.3-1.9 1.2C9.8 20.5 3.5 14.2 2.8 7.4c-.1-.9.4-1.6 1.2-1.9z"/>',
+  gamehist: '<path d="M8 4.5h8v3.8a4 4 0 0 1-8 0z"/><path d="M8 6H5v2a3 3 0 0 0 3 3M16 6h3v2a4 4 0 0 1-3 3M12 12.3V17M8.5 19.5h7"/>'
+};
+function hsLineSvg(id) {
+  return '<svg class="hs-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (HS_ICON_SVG[id] || HS_ICON_SVG.chat) + '</svg>';
+}
+function findHomeApp(id) {
+  return HOME_APPS_A.concat(HOME_APPS_B, HOME_DOCK).find(function (x) { return x.id === id; });
+}
+function homeIconInner(a) {
+  var t = getPhoneTheme();
+  var custom = t.icons && t.icons[a.id];
+  if (custom) return '<img class="hs-app-img" src="' + custom + '" alt="">';
+  return hsLineSvg(a.id);
+}
+var hsLongPressTimer = null, hsLongPressAt = 0, hsIconPressId = '';
+function hsIconPressDown(e, id) {
+  if (e && e.button && e.button !== 0) return;
+  hsIconPressId = id;
+  clearTimeout(hsLongPressTimer);
+  hsLongPressTimer = setTimeout(function () {
+    if (hsIconPressId !== id) return;
+    hsLongPressAt = Date.now();
+    try { if (navigator.vibrate) navigator.vibrate(12); } catch (err) {}
+    hsIconMenu(null, id);
+  }, 560);
+}
+function hsIconPressCancel() {
+  hsIconPressId = '';
+  clearTimeout(hsLongPressTimer);
+}
+function homeAppTap(e, id) {
+  if (Date.now() - hsLongPressAt < 650) return;
+  if (document.querySelector('#modalContainer .modal-overlay.show')) return;
+  homeOpen(id);
+}
+function hsIconMenu(ev, id) {
+  if (ev && ev.preventDefault) ev.preventDefault();
+  hsIconPressCancel();
+  var a = findHomeApp(id);
+  if (!a) return;
+  var t = getPhoneTheme();
+  var custom = t.icons && t.icons[id];
+  var html = '<div class="hs-icon-edit">' +
+    '<div class="hs-icon-edit-prev"><span class="hs-app-icon" style="background:' + a.bg + '">' + homeIconInner(a) + '</span></div>' +
+    '<div class="hs-icon-edit-name">' + a.name + '</div>' +
+    '<div class="hs-icon-edit-note">' + (custom ? '当前是相册图片' : '当前是默认霜蓝图标') + '</div>' +
+    '<div class="hs-icon-edit-btns">' +
+      '<button class="btn btn-primary" onclick="hsIconPick(\'' + id + '\')">从相册换图</button>' +
+      '<button class="btn btn-secondary" onclick="resetHomeIcon(\'' + id + '\')">恢复默认</button>' +
+    '</div></div>';
+  window.currentModalId = showModal('桌面图标', html, '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>');
+}
+function hsIconPick(id) {
+  window.__hsIconTarget = id;
+  var inp = document.getElementById('hsIconFileInput');
+  if (inp) { inp.value = ''; inp.click(); }
+  try { closeModal(window.currentModalId); } catch (e) {}
+}
+function resetHomeIcon(id) {
+  var t = getPhoneTheme();
+  if (t.icons) delete t.icons[id];
+  saveData();
+  renderHome();
+  renderPhoneThemeBodyInto();
+  try { closeModal(window.currentModalId); } catch (e) {}
+  showToast('已恢复默认图标');
+}
+function resetAllHomeIcons() {
+  var t = getPhoneTheme();
+  if (!t.icons || !Object.keys(t.icons).length) { showToast('现在全是默认图标'); return; }
+  t.icons = {};
+  saveData();
+  renderHome();
+  renderPhoneThemeBodyInto();
+  showToast('已全部恢复默认');
+}
+function hsIconFilePicked(inp) {
+  var f = inp.files && inp.files[0];
+  var id = window.__hsIconTarget;
+  if (!f || !id) return;
+  showToast('正在处理图标…');
+  var url = URL.createObjectURL(f);
+  var img = new Image();
+  img.onload = function () {
+    try {
+      var size = 256;
+      var side = Math.min(img.width, img.height);
+      var sx = Math.max(0, (img.width - side) / 2);
+      var sy = Math.max(0, (img.height - side) / 2);
+      var c = document.createElement('canvas');
+      c.width = size; c.height = size;
+      c.getContext('2d').drawImage(img, sx, sy, side, side, 0, 0, size, size);
+      var durl = c.toDataURL('image/jpeg', 0.82);
+      var t = getPhoneTheme();
+      if (!t.icons) t.icons = {};
+      t.icons[id] = durl;
+      saveData();
+      renderHome();
+      showToast('图标换好了');
+    } catch (e) { showToast('图片处理失败'); }
+    try { URL.revokeObjectURL(url); } catch (e) {}
+  };
+  img.onerror = function () { showToast('这张图读不了'); };
+  img.src = url;
+}
 var HOME_APPS_A = [
   { id: 'chat', name: '聊天', icon: 'fa-comment-dots', bg: 'linear-gradient(145deg,#5b93f7,#3f6fe0)', badge: 'chat' },
   { id: 'contacts', name: '通讯录', icon: 'fa-address-book', bg: 'linear-gradient(145deg,#37c8a4,#1e9e83)' },
@@ -13542,8 +13663,8 @@ var HOME_DOCK = [
   { id: 'music', name: '音乐', icon: 'fa-music', bg: 'linear-gradient(145deg,#b378f6,#8350e0)' }
 ];
 function homeAppHTML(a) {
-  return '<button class="hs-app" onclick="homeOpen(\'' + a.id + '\')">' +
-    '<span class="hs-app-icon" style="background:' + a.bg + '"><i class="fas ' + a.icon + '"></i></span>' +
+  return '<button class="hs-app" onclick="homeAppTap(event,\'' + a.id + '\')" oncontextmenu="hsIconMenu(event,\'' + a.id + '\');return false;" onpointerdown="hsIconPressDown(event,\'' + a.id + '\')" onpointerup="hsIconPressCancel()" onpointerleave="hsIconPressCancel()" onpointercancel="hsIconPressCancel()">' +
+    '<span class="hs-app-icon" style="background:' + a.bg + '">' + homeIconInner(a) + '</span>' +
     '<span class="hs-app-label">' + a.name + '</span>' +
     (a.badge ? '<span class="hs-badge" data-hb="' + a.badge + '" style="display:none;"></span>' : '') +
   '</button>';
@@ -13564,12 +13685,6 @@ function homeGoPage(i) {
   const pg = document.getElementById('homePages');
   if (!pg) return;
   pg.scrollTo({ left: i * pg.clientWidth, behavior: 'smooth' });
-}
-function unlockHome() {
-  const lock = document.getElementById('hsLock');
-  if (!lock || lock.classList.contains('hidden')) return;
-  lock.classList.add('hidden');
-  setTimeout(function () { lock.style.display = 'none'; }, 400);
 }
 function homeOpenLatest() {
   try {
@@ -13671,8 +13786,6 @@ function refreshHomeClock() {
   if (tdDay) tdDay.textContent = d.getDate();
   const gg = document.getElementById('hsGreet');
   if (gg) { const h = d.getHours(); gg.textContent = h < 6 ? '夜深了' : (h < 11 ? '早上好' : (h < 14 ? '中午好' : (h < 18 ? '下午好' : (h < 23 ? '晚上好' : '夜深了')))); }
-  const lt = document.getElementById('hsLockTime'); if (lt) lt.textContent = hh + ':' + mm;
-  const ld = document.getElementById('hsLockDate'); if (ld) ld.textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + wk;
   const dt = document.getElementById('homeDate');
   if (dt) dt.textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
   const g = document.getElementById('homeGreet');
@@ -13688,6 +13801,8 @@ function initHomeBattery() {
   if (!navigator.getBattery) { const el = document.getElementById('homeBattery'); if (el) el.textContent = '--%'; return; }
   navigator.getBattery().then(function (b) {
     const upd = function () {
+      const auto = !appData.settings || appData.settings.autoPowerSave !== false;
+      setLowBatteryPowerSave(auto && !b.charging && b.level <= 0.2);
       const el = document.getElementById('homeBattery');
       if (!el) return;
       el.textContent = (b.charging ? '⚡' : '') + Math.round(b.level * 100) + '%';
@@ -13712,13 +13827,11 @@ function applyDesktopModeUI() {
   const on = appData.settings.desktopMode !== false;
   const bar = document.querySelector('.tabbar');
   if (bar) bar.style.display = on ? 'none' : '';
-  const ind = document.getElementById('homeIndicator');
-  if (ind) ind.style.display = on ? 'block' : 'none';
   const st = document.getElementById('desktopModeState');
   if (st) st.textContent = on ? '开' : '关';
   document.body.classList.toggle('phone-mode', on);
-  const nav3 = document.getElementById('navBar3');
-  if (nav3) nav3.style.display = on ? 'flex' : 'none';
+  try { syncPhoneBackBtn(); } catch (e) {}
+  try { applyPowerSaveUI(); } catch (e) {}
   const fab = document.getElementById('musicFab');
   if (fab) {
     if (on) fab.style.display = 'none';
@@ -13745,21 +13858,12 @@ setInterval(function () {
 }, 5000);
 setTimeout(function () {
   try {
-    renderHome(); applyDesktopModeUI();
+    renderHome(); applyDesktopModeUI(); applyPowerSaveUI(); initPhoneBack();
     const pg = document.getElementById('homePages');
     if (pg) pg.addEventListener('scroll', function () {
       const i = pg.clientWidth ? Math.round(pg.scrollLeft / pg.clientWidth) : 0;
       document.querySelectorAll('#homeDots button').forEach(function (b, k) { b.classList.toggle('on', k === i); });
     }, { passive: true });
-    const lock = document.getElementById('hsLock');
-    if (lock) {
-      let ly0 = null;
-      lock.addEventListener('touchstart', function (e) { ly0 = e.touches[0].clientY; }, { passive: true });
-      lock.addEventListener('touchend', function (e) {
-        if (ly0 !== null && e.changedTouches[0].clientY - ly0 < -30) unlockHome();
-        ly0 = null;
-      }, { passive: true });
-    }
   } catch (e) {}
 }, 900);
 
@@ -13822,12 +13926,6 @@ function init() {
     }
   });
   
-  // 开场动画结束后移除遮罩
-  setTimeout(() => {
-    const sp = document.getElementById('splashOverlay');
-    if (sp) sp.remove();
-  }, 2900);
-
   setTimeout(autoShrinkAvatars, 1500);
 
   console.log('Vislta 已初始化');
@@ -13865,7 +13963,7 @@ setTimeout(function () {
 
 
 // ==================== 自检 / 诊断（v34.6） ====================
-const SELF_CHECK_VER = '41.0';
+const SELF_CHECK_VER = '42.0';
 const ERR_LOG_KEY = 'vislta_error_log';
 const ERR_LOG_MAX = 80;
 
@@ -14087,6 +14185,27 @@ function copySelfCheckReport() {
 installErrorTrap();
 
 
+// ==================== v42.0：省电模式 ====================
+function applyPowerSaveUI() {
+  var manual = !!(appData.settings && appData.settings.powerSave);
+  var low = !!window.__lowBatteryPowerSave;
+  var on = manual || low;
+  document.body.classList.toggle('power-save', on);
+  var st = document.getElementById('powerSaveState');
+  if (st) st.textContent = on ? (low && !manual ? '省电·低电' : '省电') : '标准';
+}
+function togglePowerSave() {
+  if (!appData.settings) appData.settings = {};
+  appData.settings.powerSave = !appData.settings.powerSave;
+  saveData();
+  applyPowerSaveUI();
+  showToast(appData.settings.powerSave ? '省电模式：开' : '省电模式：关，回到标准');
+}
+function setLowBatteryPowerSave(v) {
+  window.__lowBatteryPowerSave = !!v;
+  try { applyPowerSaveUI(); } catch (e) {}
+}
+
 // ==================== v40.0：手机主题 ====================
 var HS_COLORS = { blue: '#4f7df3', purple: '#8b6df2', pink: '#ef6f9b', green: '#2eb98a', yellow: '#e8a420' };
 function getPhoneTheme() {
@@ -14100,6 +14219,7 @@ function getPhoneTheme() {
   if (!t.clock) t.clock = 'thin';
   if (!t.font) t.font = 'm';
   if (typeof t.lyric !== 'boolean') t.lyric = true;
+  if (!t.icons || typeof t.icons !== 'object') t.icons = {};
   return t;
 }
 function applyPhoneTheme() {
@@ -14164,7 +14284,10 @@ function renderPhoneThemeBodyInto() {
     '<div class="pt-row"><div class="pt-label">字号</div><div class="pt-chips">' + fontChips + '</div></div>' +
     '<div class="pt-row"><div class="pt-label">桌面歌词</div><div class="pt-chips">' +
       '<button class="pt-chip' + (t.lyric ? ' on' : '') + '" onclick="setPhoneTheme(\'lyric\',true)">开</button>' +
-      '<button class="pt-chip' + (!t.lyric ? ' on' : '') + '" onclick="setPhoneTheme(\'lyric\',false)">关</button></div></div>';
+      '<button class="pt-chip' + (!t.lyric ? ' on' : '') + '" onclick="setPhoneTheme(\'lyric\',false)">关</button></div></div>' +
+    '<div class="pt-row"><div class="pt-label">桌面图标</div><div class="pt-chips">' +
+      '<button class="pt-chip" onclick="resetAllHomeIcons()">全部恢复默认</button></div>' +
+      '<div class="pt-note">长按桌面上的单个图标，可以从相册换图或恢复默认。</div></div>';
 }
 function ptWallFile(inp) {
   var f = inp.files && inp.files[0];
@@ -14209,32 +14332,66 @@ function updateHomeLyric() {
   if (tx) tx.textContent = '♪ ' + m.name + (m.artist ? (' - ' + m.artist) : '') + ' · 正在听';
 }
 
-// ==================== v40.0：三键导航 ====================
-function navHome() {
-  try { closeRecents(); } catch (e) {}
-  var ma = document.getElementById('musicApp');
-  if (ma && ma.classList.contains('open')) { try { closeMusicApp(); } catch (e) {} }
-  if (currentPage !== 'home') switchPage('home');
+// ==================== v42.0：返回逻辑（系统返回键 / 侧滑 / 左上箭头共用） ====================
+function syncPhoneBackBtn() {
+  var b = document.getElementById('phoneBackBtn');
+  if (!b) return;
+  var show = document.body.classList.contains('phone-mode') && currentPage !== 'home' && currentPage !== 'chat';
+  b.classList.toggle('show', show);
 }
-function navBack() {
+function phoneBack(fromSystem) {
   var mods = document.querySelectorAll('#modalContainer .modal-overlay.show');
   if (mods.length) {
     var last = mods[mods.length - 1];
-    last.classList.remove('show');
-    setTimeout(function () { try { last.remove(); } catch (e) {} }, 300);
-    return;
+    closeModal(last.id);
+    return true;
   }
-  var rec = document.getElementById('recentsOverlay');
-  if (rec) { rec.remove(); return; }
+  var ip = document.getElementById('imagePreview');
+  if (ip && ip.classList.contains('show')) { closeImagePreview(); return true; }
   var ma = document.getElementById('musicApp');
-  if (ma && ma.classList.contains('open')) { closeMusicApp(); return; }
+  if (ma && ma.classList.contains('open')) { closeMusicApp(); return true; }
+  var rec = document.getElementById('recentsOverlay');
+  if (rec) { rec.remove(); return true; }
   var tp = document.getElementById('togetherPanel');
   if (tp) {
     var r = tp.getBoundingClientRect();
-    if (r.top < window.innerHeight / 2) { minimizeTogether(); return; }
+    if (r.top < window.innerHeight / 2) { minimizeTogether(); return true; }
   }
-  if (currentPage !== 'home') { switchPage('home'); return; }
-  showToast('已经到主页了');
+  var menus = document.querySelectorAll('.dropdown-menu.show');
+  if (menus.length) { menus.forEach(function (m) { m.classList.remove('show'); }); return true; }
+  var sb = document.getElementById('msgSearchBar');
+  if (sb && sb.style.display !== 'none') { toggleMsgSearch(false); return true; }
+  var ae = document.activeElement;
+  if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) { try { ae.blur(); } catch (e) {} return true; }
+  if (currentPage === 'chat' && document.body.classList.contains('phone-mode')) {
+    var side = document.getElementById('conversationSidebar');
+    if (side && !side.classList.contains('show')) { side.classList.add('show'); return true; }
+  }
+  if (currentPage !== 'home') { switchPage('home'); return true; }
+  return false;
+}
+var lastHomeBackAt = 0, phoneBackInited = false;
+function initPhoneBack() {
+  if (phoneBackInited) return;
+  phoneBackInited = true;
+  try { history.pushState({ vislta: 1 }, ''); } catch (e) {}
+  window.addEventListener('popstate', function () {
+    var handled = false;
+    try { handled = phoneBack(true); } catch (e) {}
+    if (handled) {
+      try { history.pushState({ vislta: 1 }, ''); } catch (e) {}
+      return;
+    }
+    var now = Date.now();
+    if (now - lastHomeBackAt < 1700) {
+      lastHomeBackAt = 0;
+      try { history.back(); } catch (e) {}
+      return;
+    }
+    lastHomeBackAt = now;
+    showToast('再按一次退出');
+    try { history.pushState({ vislta: 1 }, ''); } catch (e) {}
+  });
 }
 function openRecents() {
   var old = document.getElementById('recentsOverlay');

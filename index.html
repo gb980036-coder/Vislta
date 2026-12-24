@@ -8,8 +8,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Vislta</title>
 <link rel="stylesheet" href="https://fastly.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
-<link rel="stylesheet" href="style.css?v=41.0">
-<link rel="stylesheet" href="perf.css?v=41.0">
+<link rel="stylesheet" href="style.css?v=42.0">
+<link rel="stylesheet" href="perf.css?v=42.0">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#3a7bd5">
 <meta name="mobile-web-app-capable" content="yes">
@@ -30,12 +30,12 @@
     <i class="fas fa-trash"></i> 删除分类
   </div>
 </div>
+<input type="file" id="hsIconFileInput" accept="image/*" style="display:none" onchange="hsIconFilePicked(this)">
 <div id="app">
   <!-- 页面容器 -->
   <div class="page-container" id="pageContainer">
     <!-- 手机主屏 -->
     <div class="page active" id="homePage">
-      <div class="hs-moon" aria-hidden="true"></div>
       <div class="hs-snow" aria-hidden="true"></div>
       <div class="island" aria-hidden="true"></div>
       <div class="hs-status">
@@ -51,7 +51,7 @@
           <div class="hs-hero">
             <div class="hs-time" id="homeClock">--:--</div>
             <div class="hs-meta">
-              <div class="hs-greet-badge"><i class="fas fa-moon"></i><span id="hsGreet">晚上好</span></div>
+              <div class="hs-greet-badge"><span id="hsGreet">晚上好</span></div>
               <div class="hs-motto">我在。</div>
             </div>
           </div>
@@ -101,13 +101,6 @@
         <button onclick="homeGoPage(2)" aria-label="第 3 页"></button>
       </div>
       <nav class="hs-dock" id="homeDock" aria-label="常用应用"></nav>
-      <!-- 锁屏 -->
-      <div class="hs-lock" id="hsLock">
-        <div class="hs-lock-date" id="hsLockDate">--月--日</div>
-        <div class="hs-lock-time" id="hsLockTime">--:--</div>
-        <div class="hs-lock-note">我在。</div>
-        <div class="hs-lock-hint"><i class="fas fa-chevron-up"></i> 上滑解锁</div>
-      </div>
     </div>
     <!-- 聊天页面 -->
     <div class="page" id="chatPage">
@@ -282,6 +275,14 @@
             <div class="setting-desc">壁纸、主色、深浅色、图标圆角、雪花、时钟、字号</div>
           </div>
           <i class="fas fa-chevron-right setting-arrow"></i>
+        </div>
+        <div class="setting-item" onclick="togglePowerSave()">
+          <div class="setting-icon"><i class="fas fa-bolt"></i></div>
+          <div class="setting-content">
+            <div class="setting-label">省电模式</div>
+            <div class="setting-desc">关掉雪花、毛玻璃模糊和淡入动画；聊天和通知照常</div>
+          </div>
+          <div class="setting-value" id="powerSaveState" style="font-size:12px;color:var(--text-tertiary);">标准</div>
         </div>
         <div class="setting-item" onclick="toggleFullscreen()">
           <div class="setting-icon"><i class="fas fa-expand"></i></div>
@@ -1387,12 +1388,10 @@
     </div>
   </div>
   
-  <div id="homeIndicator" onclick="backToHome()"></div>
-  <div id="navBar3" class="navbar3" aria-label="系统导航">
-    <button class="nav3-btn" onclick="navBack()" aria-label="返回"><i class="fas fa-chevron-left"></i></button>
-    <button class="nav3-btn" onclick="navHome()" aria-label="主页"><i class="fas fa-house"></i></button>
-    <button class="nav3-btn" onclick="openRecents()" aria-label="多任务"><i class="fas fa-bars"></i></button>
-  </div>
+  <!-- 手机模式返回箭头（不画系统三键，只留这一枚） -->
+  <button id="phoneBackBtn" class="phone-back-btn" onclick="phoneBack()" aria-label="返回">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+  </button>
   <!-- 底部Tab栏 -->
   <div class="tabbar" style="display:none;">
     <div class="tab-item active" data-page="chat">
@@ -1630,6 +1629,6 @@
   <span id="tgMiniTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52vw;">一起听</span>
   <button onclick="event.stopPropagation();toggleTogetherPlay()" style="border:none;background:rgba(255,255,255,.18);color:#fff;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;"><i id="tgMiniIcon" class="fas fa-pause"></i></button>
 </div>
-<script src="app.js?v=41.0"></script>
+<script src="app.js?v=42.0"></script>
 </body>
 </html>

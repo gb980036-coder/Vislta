@@ -7107,114 +7107,68 @@ body.fs-l .msg-content { font-size: 15px; }
 .game-res.win { color: #2eb98a; font-weight: 600; }
 .game-res.lose { color: #e2564f; }
 
+/* ==================== v42.0：手机主屏重做 + 省电 + 返回箭头 ==================== */
+#homeIndicator, #navBar3 { display: none !important; }
+body.phone-mode .page-container { margin-bottom: 0 !important; }
+#homePage { padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 0 !important; }
+#homePage .hs-pages { padding: 0 4px; box-sizing: border-box; }
+#homePage .hspage { display: flex; flex-direction: column; padding: 0 0 calc(104px + env(safe-area-inset-bottom, 0px)); }
+#homePage .hs-status { padding-left: 18px; padding-right: 18px; }
+#homePage .hs-hero { margin-top: 42px; align-items: flex-end; }
+#homePage .hs-time { font-size: 64px; font-weight: 200; letter-spacing: -1px; }
+#homePage .hs-greet-badge { gap: 0; background: rgba(255,255,255,.72); }
+#homePage .hs-motto { letter-spacing: 4px; }
+#homePage .hs-search { margin-top: 15px; min-height: 44px; border-radius: 18px; background: rgba(255,255,255,.76) !important; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+#homePage .hs-widgets { gap: 12px; margin-top: 12px; }
+#homePage .hs-today, #homePage .hs-now { min-height: 106px; border-radius: 24px !important; background: rgba(255,255,255,.74) !important; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+#homePage .hs-today-d { font-size: 38px; }
+#homeGrid1 { margin-top: auto !important; margin-bottom: 0 !important; padding-top: 18px; }
+#homeGrid2 { margin-top: 12px; }
+#homePage .hs-dock { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); height: 86px; border-radius: 30px; background: rgba(255,255,255,.58) !important; backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); }
+#homePage .hs-dots { bottom: calc(119px + env(safe-area-inset-bottom, 0px)); }
+#homePage .hs-app-icon { overflow: hidden; }
+#homePage .hs-app-icon .hs-svg { width: 27px; height: 27px; display: block; }
+#homePage .hs-dock .hs-app-icon .hs-svg { width: 25px; height: 25px; }
+#homePage .hs-app-icon .hs-app-img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: inherit; }
+#homePage .hs-app { -webkit-touch-callout: none; user-select: none; }
 
-/* ==================== v41.0：网站排版重做 ==================== */
-body {
-  background: linear-gradient(160deg, #eef3fc 0%, #e7edf9 45%, #f1f5fb 100%);
+/* 左上角手机返回箭头 */
+.phone-back-btn {
+  position: fixed; left: 12px; top: calc(12px + env(safe-area-inset-top, 0px));
+  width: 38px; height: 38px; padding: 0; border-radius: 50%;
+  border: 1px solid rgba(255,255,255,.6); background: rgba(255,255,255,.78);
+  color: #2a3650; display: none; place-items: center; z-index: 8400;
+  box-shadow: 0 4px 14px rgba(40,70,130,.12);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  -webkit-tap-highlight-color: transparent; cursor: pointer;
 }
+.phone-back-btn.show { display: grid; }
+.phone-back-btn:active { transform: scale(.94); opacity: .72; }
+.phone-back-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* ---------- 手机主屏：图标靠下 ---------- */
-.hspage { display: flex; flex-direction: column; }
-#homePage .hs-grid { margin-top: auto !important; margin-bottom: 26px !important; }
-#homePage .hs-lyric { margin-bottom: 2px; }
+/* 图标更换弹窗 */
+.hs-icon-edit { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 0 2px; }
+.hs-icon-edit-prev .hs-app-icon { width: 78px; height: 78px; border-radius: 22px; font-size: 30px; overflow: hidden; }
+.hs-icon-edit-prev .hs-svg { width: 36px; height: 36px; }
+.hs-icon-edit-name { font-size: 16px; font-weight: 600; }
+.hs-icon-edit-note { font-size: 11px; color: var(--text-tertiary, #8b99ad); }
+.hs-icon-edit-btns { display: flex; gap: 10px; width: 100%; margin-top: 8px; }
+.hs-icon-edit-btns .btn { flex: 1; }
 
-/* ---------- 底部导航：磨砂胶囊 ---------- */
-.tabbar {
-  margin: 0 10px calc(6px + env(safe-area-inset-bottom, 0px)) !important;
-  height: 56px !important;
-  border-radius: 22px !important;
-  border: 1px solid rgba(30, 60, 120, .06) !important;
-  box-shadow: 0 10px 26px rgba(40, 70, 130, .12) !important;
-  background: rgba(255, 255, 255, .88) !important;
-  padding-bottom: 0 !important;
-  overflow: hidden;
+/* 省电模式：只停雪花、毛玻璃、淡入 */
+body.power-save .hs-snow { display: none !important; }
+body.power-save * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+body.power-save .page,
+body.power-save .modal-overlay,
+body.power-save .mapp,
+body.power-save .mapp-list,
+body.power-save .hs-app-icon,
+body.power-save .hs-dock,
+body.power-save .hs-card,
+body.power-save .hs-search,
+body.power-save .hs-today,
+body.power-save .hs-now {
+  transition: none !important;
+  animation: none !important;
 }
-.tab-item { font-size: 10px !important; }
-.tab-item i { font-size: 19px !important; }
-.tab-item.active::after { display: none !important; }
-.tab-item.active { background: rgba(79, 125, 243, .08); }
-
-/* ---------- 聊天页：列表优先（移动端） ---------- */
-@media (max-width: 640px) {
-  .conversation-sidebar {
-    width: 100% !important;
-    max-width: none !important;
-    transform: translateX(0) !important;
-    border-right: none !important;
-    box-shadow: none !important;
-    z-index: 20 !important;
-  }
-  #chatPage.conv-open .conversation-sidebar { transform: translateX(-100%) !important; }
-  .chat-main {
-    position: absolute !important;
-    left: 0; right: 0; top: 0; bottom: 0;
-    z-index: 30;
-    transform: translateX(100%);
-    transition: transform .32s cubic-bezier(.32, .72, 0, 1);
-  }
-  #chatPage.conv-open .chat-main { transform: translateX(0); }
-}
-
-/* ---------- 会话列表：白卡片 ---------- */
-.conversation-list { padding: 10px 12px 90px !important; display: flex; flex-direction: column; gap: 8px; }
-.conversation-item {
-  background: #fff !important;
-  border: 1px solid rgba(30, 50, 90, .04) !important;
-  border-radius: 18px !important;
-  box-shadow: 0 2px 10px rgba(30, 50, 90, .04) !important;
-  padding: 12px !important;
-  margin-bottom: 0 !important;
-}
-.conversation-item.active { background: linear-gradient(135deg, #eaf1ff, #e2ebff) !important; }
-
-/* ---------- 统一页头 ---------- */
-.chat-header, .contacts-header, .letters-header {
-  height: auto !important;
-  min-height: 56px;
-  padding: 10px 16px !important;
-  background: rgba(255, 255, 255, .72) !important;
-  border-bottom: 1px solid rgba(30, 60, 120, .05) !important;
-}
-
-/* ---------- 设置页：整列收窄、居中 ---------- */
-.settings-list { max-width: 760px; margin: 0 auto; padding: 14px 14px 110px; }
-
-/* ---------- 宽屏「网站」：左侧竖排导航 ---------- */
-@media (min-width: 820px) {
-  body:not(.phone-mode) #app {
-    max-width: 1040px;
-    height: calc(100dvh - 32px);
-    margin: 16px auto;
-    border-radius: 26px;
-    box-shadow: 0 24px 70px rgba(30, 50, 90, .16);
-    overflow: hidden;
-  }
-  body:not(.phone-mode) .tabbar {
-    position: absolute;
-    left: 0; top: 0; bottom: 0;
-    width: 92px;
-    height: auto !important;
-    flex-direction: column;
-    justify-content: center;
-    gap: 6px;
-    margin: 0 !important;
-    border-radius: 0 !important;
-    border: none !important;
-    border-right: 1px solid rgba(30, 60, 120, .06) !important;
-    box-shadow: none !important;
-    padding: 0 !important;
-    z-index: 40;
-    background: rgba(255, 255, 255, .6) !important;
-  }
-  body:not(.phone-mode) .tab-item {
-    flex: 0 0 auto;
-    height: 62px;
-    width: 100%;
-    font-size: 11px !important;
-  }
-  body:not(.phone-mode) .tab-item.active { background: rgba(79, 125, 243, .08); }
-  body:not(.phone-mode) .page-container { margin-left: 92px; }
-  body:not(.phone-mode) .settings-list { padding-bottom: 40px; }
-  body:not(.phone-mode) .conversation-list { padding-bottom: 30px; }
-  body:not(.phone-mode) .contacts-list { padding-bottom: 30px; }
-}
+body.power-save .mapp-disc { animation: none !important; }
