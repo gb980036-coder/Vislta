@@ -8,8 +8,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Vislta</title>
 <link rel="stylesheet" href="https://fastly.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
-<link rel="stylesheet" href="style.css?v=37.3">
-<link rel="stylesheet" href="perf.css?v=37.3">
+<link rel="stylesheet" href="style.css?v=37.4">
+<link rel="stylesheet" href="perf.css?v=37.4">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#3a7bd5">
 <meta name="mobile-web-app-capable" content="yes">
@@ -68,6 +68,10 @@
               <span class="hs-now-s" id="wgArtist">点开播放器选一首</span>
               <span class="hs-now-play" onclick="event.stopPropagation();toggleMusicPlay()"><i class="fas fa-play" id="hsMiniPlay"></i></span>
             </button>
+            <div class="hs-wg hs-wg-love" id="hsWgLove" onclick="openLoveQuoteManager()"></div>
+            <div class="hs-wg hs-wg-photo" id="hsWgPhoto" onclick="openPhotoWidgetManager()"></div>
+            <div class="hs-wg hs-wg-together" id="hsWgTogether" onclick="homeOpen('together')"></div>
+            <div class="hs-wg hs-wg-merged" id="hsWgMerged" onclick="hsMergedTap()"></div>
           </div>
           <div class="hs-lyric" id="homeLyric" style="display:none;"><i class="fas fa-music"></i><span id="homeLyricText"></span></div>
           <div class="hs-grid" id="homeGrid1"></div>
@@ -1502,41 +1506,44 @@
   <div class="mapp-shade"></div>
   <div class="mapp-top">
     <button class="mapp-tbtn" onclick="closeMusicApp()" aria-label="返回"><i class="fas fa-chevron-down"></i></button>
-    <div class="mapp-head"><div class="mapp-title" id="mapTitle">还没选歌</div><div class="mapp-artist" id="mapArtist">—</div></div>
+    <div style="flex:1;"></div>
+    <button class="mapp-tbtn" onclick="pickMusicWall()" aria-label="换壁纸"><i class="fas fa-image"></i></button>
     <button class="mapp-tbtn" onclick="openMusicAppTogether()" aria-label="一起听"><i class="fas fa-headphones"></i></button>
   </div>
+  <input type="file" id="musicWallFile" accept="image/*" style="display:none" onchange="musicWallPicked(this)">
   <div class="mapp-body">
     <div class="mapp-disc-wrap">
       <div class="mapp-disc" id="mapDisc"><div class="mapp-disc-cover" id="mapCover"><i class="fas fa-music"></i></div></div>
     </div>
     <div class="mapp-lyrics">
       <div class="ly on" id="mapLyric">歌词暂缺</div>
-      <div class="ly">静听就好</div>
     </div>
   </div>
-  <div class="mapp-progress">
-    <span id="mapCur">0:00</span>
-    <input id="mapSeek" type="range" min="0" max="1000" value="0" oninput="musicAppSeek(this.value)">
-    <span id="mapDur">0:00</span>
-  </div>
-  <div class="mapp-ctrl">
-    <button class="mapp-cbtn" id="mapModeBtn" onclick="cycleMusicMode()" title="顺序播放"><i class="fas fa-list-ol"></i></button>
-    <button class="mapp-cbtn big" onclick="musicPrev()"><i class="fas fa-step-backward"></i></button>
-    <button class="mapp-play" id="mapPlayBtn" onclick="toggleMusicPlay()"><i class="fas fa-play" id="mapPlayIcon"></i></button>
-    <button class="mapp-cbtn big" onclick="musicNext()"><i class="fas fa-step-forward"></i></button>
-    <button class="mapp-cbtn" onclick="toggleMusicAppList()" title="播放列表"><i class="fas fa-list-ul"></i></button>
-  </div>
-  <div class="mapp-foot">
-    <button class="mapp-fbtn" onclick="musicAppLike()"><i class="far fa-heart" id="mapHeart"></i></button>
-    <button class="mapp-fbtn" onclick="openMusicSleepModal()" title="定时关闭"><i class="fas fa-clock" id="mapSleepIcon"></i></button>
-    <button class="mapp-fbtn" onclick="toggleMusicAppList()"><i class="fas fa-music"></i></button>
-    <button class="mapp-fbtn" onclick="closeMusicApp();openMusicSheet()"><i class="fas fa-sliders"></i></button>
+  <div class="mapp-meta">
+    <div class="mapp-title-row">
+      <div class="mapp-title" id="mapTitle">还没选歌</div>
+      <button class="mapp-mbtn" onclick="musicAppLike()" aria-label="喜欢"><i class="far fa-heart" id="mapHeart"></i></button>
+      <button class="mapp-mbtn" onclick="openMusicSleepModal()" aria-label="播放定时"><i class="fas fa-clock" id="mapSleepIcon"></i></button>
+    </div>
+    <div class="mapp-artist" id="mapArtist">—</div>
+    <div class="mapp-progress">
+      <span id="mapCur">0:00</span>
+      <input id="mapSeek" type="range" min="0" max="1000" value="0" oninput="musicAppSeek(this.value)">
+      <span id="mapDur">0:00</span>
+    </div>
+    <div class="mapp-ctrl">
+      <button class="mapp-cbtn" id="mapModeBtn" onclick="cycleMusicMode()" title="顺序播放"><i class="fas fa-list-ol"></i></button>
+      <button class="mapp-cbtn big" onclick="musicPrev()"><i class="fas fa-step-backward"></i></button>
+      <button class="mapp-play" id="mapPlayBtn" onclick="toggleMusicPlay()"><i class="fas fa-play" id="mapPlayIcon"></i></button>
+      <button class="mapp-cbtn big" onclick="musicNext()"><i class="fas fa-step-forward"></i></button>
+      <button class="mapp-cbtn" onclick="toggleMusicAppList()" title="播放列表"><i class="fas fa-list-ul"></i></button>
+    </div>
   </div>
   <div class="map-together" id="mapTogether">
     <div class="map-tg-top">
       <button class="mapp-tbtn" onclick="closeMusicAppTogether()" aria-label="返回"><i class="fas fa-chevron-left"></i></button>
       <div class="map-tg-heading">一起听</div>
-      <span style="width:40px;"></span>
+      <button class="mapp-tbtn" onclick="pickTogetherWall()" aria-label="换壁纸"><i class="fas fa-image"></i></button>
     </div>
     <div class="map-tg-main" id="mapTgMain">
       <div class="map-tg-people"><div class="map-tg-av" id="mapTgMe"></div><i class="fas fa-link" style="font-size:12px;opacity:.5;"></i><div class="map-tg-av" id="mapTgPeer"></div></div>
@@ -1548,6 +1555,7 @@
       <div class="map-tg-ctrl">
         <button class="map-tg-btn" onclick="togetherSwitchAsk()"><i class="fas fa-arrows-rotate"></i> 换歌</button>
         <button class="map-tg-btn primary" id="mapTgPlay" onclick="toggleTogetherPlay()"><i class="fas fa-pause"></i></button>
+        <button class="map-tg-btn" onclick="tgGoChat()"><i class="fas fa-comment-dots"></i> 聊天</button>
         <button class="map-tg-btn danger" onclick="endTogether()">结束</button>
       </div>
     </div>
@@ -1619,8 +1627,10 @@
   <div class="tgf-top">
     <button class="tgf-icon" onclick="minimizeTogether()" aria-label="收起"><i class="fas fa-chevron-down"></i></button>
     <div class="tgf-meta" id="tgMeta">相距 -- 公里 · 一起听了 0 小时 0 分钟</div>
+    <button class="tgf-icon" onclick="pickTogetherWall()" aria-label="换壁纸"><i class="fas fa-image"></i></button>
     <button class="tgf-icon" onclick="toggleTogetherChat()" aria-label="聊天"><i class="fas fa-comment-dots"></i></button>
   </div>
+  <input type="file" id="togetherWallFile" accept="image/*" style="display:none" onchange="togetherWallPicked(this)">
   <div class="tg-people"><div id="tgMeAv"></div><div class="tg-link"><i class="fas fa-wave-square"></i></div><div id="tgPeerAv"></div></div>
   <div class="tgf-body">
     <div class="tgf-disc"><i class="fas fa-music"></i></div>
@@ -1636,6 +1646,7 @@
     </div>
   </div>
   <div class="tgf-chat" id="tgChat">
+    <div class="tgf-chat-grip" id="tgChatGrip" onpointerdown="tgChatGripDown(event)"><span></span></div>
     <div class="tgf-chat-head"><span>一起听 · 聊两句</span><button onclick="toggleTogetherChat()"><i class="fas fa-times"></i></button></div>
     <div class="tgf-chat-list" id="tgChatList"></div>
     <div class="tgf-chat-bar"><input id="tgChatInput" placeholder="说点什么…"><button onclick="tgChatSend()">发送</button></div>
@@ -1648,6 +1659,6 @@
   <span id="tgMiniTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52vw;">一起听</span>
   <button onclick="event.stopPropagation();toggleTogetherPlay()" style="border:none;background:rgba(255,255,255,.18);color:#fff;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;"><i id="tgMiniIcon" class="fas fa-pause"></i></button>
 </div>
-<script src="app.js?v=37.3"></script>
+<script src="app.js?v=37.4"></script>
 </body>
 </html>

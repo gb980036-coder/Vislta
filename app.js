@@ -653,6 +653,14 @@ function downloadJSON(data, filename) {
 function randomInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
+// 回复速度：走对话参数里的回复延迟区间（秒）
+function replyPaceMs() {
+  var s = appData.settings || {};
+  var mn = Number(s.replyDelayMin), mx = Number(s.replyDelayMax);
+  if (!isFinite(mn) || mn < 0) mn = 1;
+  if (!isFinite(mx) || mx < mn) mx = mn + 1;
+  return randomInt(Math.round(mn * 1000), Math.round(mx * 1000));
+}
 
 // 随机选择数组元素
 function randomPick(arr) {
@@ -3403,6 +3411,9 @@ function renderMessageBubble(msg, idx) {
   if (msg.type === 'game') {
     return renderGameBubble(msg);
   }
+  if (msg.comfort) {
+    return `<div class="bubble comfort-bubble">${escapeHtml(msg.content)}<span class="comfort-tag">小安慰</span></div>`;
+  }
   return `<div class="bubble">${escapeHtml(msg.content)}</div>`;
 }
 
@@ -5158,7 +5169,7 @@ function syncMusicApp() {
   const artist = document.getElementById('mapArtist');
   const cover = document.getElementById('mapCover');
   const bg = document.getElementById('mapBg');
-  if (title) title.textContent = m ? m.name : '还没选歌';
+  if (title) title.textContent = m ? ('《' + m.name + '》') : '还没选歌';
   if (artist) artist.textContent = (m && m.artist) ? m.artist : (m ? '未知歌手' : '—');
   if (cover) {
     if (m && m.pic) {
@@ -5170,7 +5181,10 @@ function syncMusicApp() {
     }
   }
   if (bg) {
-    if (m && m.pic) {
+    var mwall = (appData.settings && appData.settings.musicWall) || '';
+    if (mwall) {
+      bg.style.backgroundImage = 'url(' + mwall + ')';
+    } else if (m && m.pic) {
       bg.style.backgroundImage = 'url(' + m.pic + ')';
     } else {
       bg.style.backgroundImage = 'linear-gradient(160deg,#3a2b4d,#1a1a22)';
@@ -5196,6 +5210,68 @@ function musicAppSeek(v) {
   seekMusic(v);
   try { syncMusicAppProgress(); } catch (e) {}
 }
+function __wallFromFile(f, cb) {
+  showToast('正在处理壁纸…');
+  var url = URL.createObjectURL(f);
+  var img = new Image();
+  img.onload = function () {
+    try {
+      var mw = 1000;
+      var sc = Math.min(1, mw / Math.max(img.width, img.height));
+      var c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * sc));
+      c.height = Math.max(1, Math.round(img.height * sc));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      cb(c.toDataURL('image/jpeg', 0.78));
+    } catch (e) { showToast('图片处理失败'); }
+    try { URL.revokeObjectURL(url); } catch (e) {}
+  };
+  img.onerror = function () { showToast('这张图读不了'); };
+  img.src = url;
+}
+function pickMusicWall() {
+  var f = document.getElementById('musicWallFile');
+  if (f) { f.value = ''; f.click(); }
+}
+function musicWallPicked(inp) {
+  var f = inp.files && inp.files[0];
+  if (!f) return;
+  __wallFromFile(f, function (durl) {
+    appData.settings.musicWall = durl;
+    saveData();
+    try { syncMusicApp(); } catch (e) {}
+    showToast('音乐壁纸换好了');
+  });
+}
+function pickTogetherWall() {
+  var f = document.getElementById('togetherWallFile');
+  if (f) { f.value = ''; f.click(); }
+}
+function togetherWallPicked(inp) {
+  var f = inp.files && inp.files[0];
+  if (!f) return;
+  __wallFromFile(f, function (durl) {
+    appData.settings.togetherWall = durl;
+    saveData();
+    applyTogetherWall();
+    showToast('一起听壁纸换好了');
+  });
+}
+function applyTogetherWall() {
+  var p = document.getElementById('togetherPanel');
+  if (!p) return;
+  var w = appData.settings && appData.settings.togetherWall;
+  if (w) p.style.background = 'linear-gradient(rgba(238,244,255,.82), rgba(226,235,251,.86)), url("' + w + '") center/cover no-repeat';
+  else p.style.background = '';
+}
+function tgGoChat() {
+  if (!togetherSession) return;
+  try { closeMusicAppTogether(); } catch (e) {}
+  try { selectConversation(togetherSession.chatId, togetherSession.chatType); switchPage('chat'); } catch (e) {}
+  try { openTogetherPanel(); } catch (e) {}
+  setTimeout(function () { try { var c = document.getElementById('tgChat'); if (c && !c.classList.contains('open')) toggleTogetherChat(); } catch (e) {} }, 260);
+}
+
 function toggleMusicAppList() {
   const list = document.getElementById('mapList');
   if (!list) return;
@@ -5345,8 +5421,13 @@ function updateMediaSession() {
     } catch (e) {}
   }
   var m = null;
-  try { m = findCurrentMusic(); } catch (e) {}
-  var au = document.getElementById('musicAudio');
+  var isTg = !!togetherSession;
+  if (isTg) {
+    m = { name: togetherSession.songName || '一起听', artist: togetherSession.artist || '一起听', pic: togetherSession.wall || '' };
+  } else {
+    try { m = findCurrentMusic(); } catch (e) {}
+  }
+  var au = document.getElementById(isTg ? 'togetherAudio' : 'musicAudio');
   var playing = !!(au && !au.paused);
   if (!m) {
     try { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; } catch (e) {}
@@ -5511,8 +5592,19 @@ function openMusicSleepModal() {
     '<button class="pt-chip" onclick="setMusicSleep(15);closeModal(window.currentModalId)">15 分钟</button>' +
     '<button class="pt-chip" onclick="setMusicSleep(30);closeModal(window.currentModalId)">30 分钟</button>' +
     '<button class="pt-chip" onclick="setMusicSleep(60);closeModal(window.currentModalId)">60 分钟</button>' +
+    '</div>' +
+    '<div style="display:flex;gap:8px;align-items:center;justify-content:center;margin-top:12px;">' +
+    '<input class="input" id="musicSleepMin" type="number" min="1" max="600" placeholder="自定义分钟" style="width:110px;text-align:center;padding:7px 8px;font-size:12px;">' +
+    '<button class="btn btn-primary" style="padding:7px 14px;font-size:12px;" onclick="applyMusicSleepInput()">定</button>' +
     '</div>';
   window.currentModalId = showModal('音乐定时关闭', body, '<button class="btn btn-secondary" onclick="clearMusicSleep();closeModal(window.currentModalId)">取消定时</button>');
+}
+function applyMusicSleepInput() {
+  var el = document.getElementById('musicSleepMin');
+  var v = parseInt(el && el.value, 10);
+  if (!v || v < 1) { showToast('输入分钟'); return; }
+  setMusicSleep(v);
+  try { closeModal(window.currentModalId); } catch (e) {}
 }
 
 function musicStep(delta) {
@@ -13101,7 +13193,7 @@ function sendTogetherInvite(songId) {
       });
       if (appData.currentChatId === chatId) renderChatMessages();
     }
-  }, randomInt(1400, 2800));
+  }, replyPaceMs());
 }
 function acceptTogetherInvite(time) {
   const chatType = appData.currentChatType;
@@ -13184,6 +13276,7 @@ function loadTogetherSong(song) {
 }
 function updateTogetherHero() {
   try { if (typeof syncMusicAppTogether === 'function') syncMusicAppTogether(); } catch (e) {}
+  try { updateMediaSession(); } catch (e) {}
   const sess = togetherSession;
   const title = document.getElementById('tgTitle');
   const artist = document.getElementById('tgArtist');
@@ -13203,11 +13296,13 @@ function setTgPlayIcon(playing) {
   const mi = document.getElementById('tgMiniIcon');
   if (mi) mi.className = 'fas fa-' + (playing ? 'pause' : 'play');
   try { if (typeof syncMusicAppTogether === 'function') syncMusicAppTogether(); } catch (e) {}
+  try { updateMediaSession(); } catch (e) {}
 }
 function openTogetherPanel() {
   const panel = document.getElementById('togetherPanel');
   const mask = document.getElementById('togetherMask');
   if (!panel || !togetherSession) return;
+  try { applyTogetherWall(); } catch (e) {}
   updateTogetherHero();
   const peer = appData.contacts.find(function (x) { return x.id === togetherSession.chatId; });
   const note = document.getElementById('tgNote');
@@ -13314,7 +13409,7 @@ function requestTogetherSwitch(songId) {
     } else {
       if (n) n.textContent = 'TA 想再听会儿这首';
     }
-  }, randomInt(1200, 2200));
+  }, replyPaceMs());
 }
 function scheduleTogetherPeerSwitch() {
   if (togetherSwitchTimer) clearTimeout(togetherSwitchTimer);
@@ -13367,6 +13462,7 @@ function endTogether() {
   togetherSession = null;
   saveData();
   if (togetherSwitchTimer) { clearTimeout(togetherSwitchTimer); togetherSwitchTimer = null; }
+  try { updateMediaSession(); } catch (e) {}
 }
 function maybePeerTogetherInvite() {
   if (appData.settings.togetherAutoOff === true) return;
@@ -13510,16 +13606,6 @@ setTimeout(function () {
 }, 1300);
 
 // ---- ⑭ 小互动 ----
-function openFunMenu() {
-  if (!appData.currentChatId) { showToast('先选一个会话'); return; }
-  const body = `<div class="fun-grid">
-    <button class="fun-item" onclick="closeModal(window.currentModalId);funDice()"><i class="fas fa-dice"></i><span>掷骰子</span></button>
-    <button class="fun-item" onclick="closeModal(window.currentModalId);funRps()"><i class="fas fa-hand-scissors"></i><span>猜拳</span></button>
-    <button class="fun-item" onclick="closeModal(window.currentModalId);funCoin()"><i class="fas fa-coins"></i><span>抛硬币</span></button>
-    <button class="fun-item" onclick="closeModal(window.currentModalId);openWeatherCard()"><i class="fas fa-cloud-sun"></i><span>天气卡片</span></button>
-  </div>`;
-  window.currentModalId = showModal('小互动', body, `<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">取消</button>`);
-}
 function funDice() { addMessage({ type: 'text', sender: getSelfId(), time: Date.now(), content: '🎲 掷出了 ' + randomInt(1, 6) + ' 点' }); }
 function funRps() { addMessage({ type: 'text', sender: getSelfId(), time: Date.now(), content: '猜拳：' + randomPick(['✊ 石头', '✌️ 剪刀', '🖐 布']) }); }
 function funCoin() { addMessage({ type: 'text', sender: getSelfId(), time: Date.now(), content: '🪙 ' + randomPick(['正面', '反面']) }); }
@@ -13527,34 +13613,43 @@ function funCoin() { addMessage({ type: 'text', sender: getSelfId(), time: Date.
 // ---- ⑯ 天气卡片 ----
 var WEATHER_CODE = { 0: ['晴', '☀️'], 1: ['多云', '⛅'], 2: ['多云', '⛅'], 3: ['阴', '☁️'], 45: ['有雾', '🌫'], 48: ['雾凇', '🌫'], 51: ['小雨', '🌦'], 53: ['小雨', '🌦'], 55: ['雨', '🌧'], 61: ['小雨', '🌧'], 63: ['中雨', '🌧'], 65: ['大雨', '🌧'], 66: ['冻雨', '🌧'], 67: ['冻雨', '🌧'], 71: ['小雪', '🌨'], 73: ['中雪', '🌨'], 75: ['大雪', '❄️'], 77: ['雪', '🌨'], 80: ['阵雨', '🌦'], 81: ['阵雨', '🌧'], 82: ['强阵雨', '⛈'], 85: ['阵雪', '🌨'], 86: ['强阵雪', '❄️'], 95: ['雷雨', '⛈'], 96: ['雷雨冰雹', '⛈'], 99: ['雷雨冰雹', '⛈'] };
 function openWeatherCard() {
-  if (!appData.currentChatId) { showToast('先选一个会话'); return; }
   const city = appData.settings.weatherCity || '';
-  const body = `<div class="form-group"><label>城市</label><input class="input" id="weatherCityInput" placeholder="例如：北京" value="${escapeAttr(city)}"></div><div class="setting-desc">会往当前会话发一张天气卡片</div>`;
-  const footer = `<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">取消</button><button class="btn btn-primary" onclick="fetchWeatherAndSend()">查天气并发送</button>`;
-  window.currentModalId = showModal('天气卡片', body, footer);
+  const body = `<div class="form-group"><label>城市</label><input class="input" id="weatherCityInput" placeholder="例如：北京" value="${escapeAttr(city)}"></div><div class="setting-desc">点开直接看，不往会话发卡片</div><div id="weatherViewBox"></div>`;
+  const footer = `<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button><button class="btn btn-primary" onclick="fetchWeatherView()">查天气</button>`;
+  window.currentModalId = showModal('天气', body, footer);
+  if (city) setTimeout(function () { try { fetchWeatherView(); } catch (e) {} }, 120);
 }
-function fetchWeatherAndSend() {
+function fetchWeatherView() {
   const el = document.getElementById('weatherCityInput');
   const city = (el && el.value || '').trim();
   if (!city) { showToast('输入城市'); return; }
   appData.settings.weatherCity = city;
+  saveData();
   showToast('正在查天气…');
   fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=zh&format=json&name=' + encodeURIComponent(city))
     .then(function (r) { return r.json(); })
     .then(function (g) {
       if (!g.results || !g.results.length) { showToast('没找到这个城市'); return; }
       const loc = g.results[0];
-      return fetch('https://api.open-meteo.com/v1/forecast?latitude=' + loc.latitude + '&longitude=' + loc.longitude + '&current=temperature_2m,weather_code&timezone=auto')
+      return fetch('https://api.open-meteo.com/v1/forecast?latitude=' + loc.latitude + '&longitude=' + loc.longitude + '&current=temperature_2m,weather_code,apparent_temperature,relative_humidity_2m,wind_speed_10m&timezone=auto')
         .then(function (r) { return r.json(); })
         .then(function (w) {
           const cur = w.current || {};
           const m = WEATHER_CODE[cur.weather_code] || ['天气', '🌤'];
-          if (window.currentModalId) closeModal(window.currentModalId);
-          addMessage({ type: 'weather', sender: getSelfId(), time: Date.now(), weather: { city: loc.name || city, temp: Math.round(cur.temperature_2m), code: cur.weather_code, desc: m[0], icon: m[1] } });
+          const box = document.getElementById('weatherViewBox');
+          if (!box) return;
+          box.innerHTML = '<div class="weather-view">' +
+            '<div class="wv-ico">' + m[1] + '</div>' +
+            '<div class="wv-city">' + escapeHtml(loc.name || city) + '</div>' +
+            '<div class="wv-temp">' + Math.round(cur.temperature_2m) + '°</div>' +
+            '<div class="wv-desc">' + escapeHtml(m[0]) + '</div>' +
+            '<div class="wv-meta">体感 ' + Math.round(cur.apparent_temperature) + '° · 湿度 ' + Math.round(cur.relative_humidity_2m) + '% · 风 ' + Math.round(cur.wind_speed_10m) + ' km/h</div>' +
+            '</div>';
         });
     })
     .catch(function () { showToast('网络不通，查不到天气'); });
 }
+function fetchWeatherAndSend() { fetchWeatherView(); }
 function renderWeatherBubble(msg) {
   const w = msg.weather || {};
   return '<div class="bubble weather-bubble"><div class="wb-top"><span class="wb-icon">' + (w.icon || '🌤') + '</span><div style="flex:1;"><div class="wb-city">' + escapeHtml(w.city || '') + '</div><div class="wb-desc">' + escapeHtml(w.desc || '') + '</div></div><div class="wb-temp">' + (w.temp !== undefined ? w.temp + '°' : '') + '</div></div></div>';
@@ -13597,19 +13692,29 @@ function checkAnniversaries() {
   const arr = appData.settings.anniversaries;
   if (!Array.isArray(arr) || !arr.length) return;
   const now = new Date();
-  const md = (now.getMonth() + 1) + '-' + now.getDate();
-  const year = now.getFullYear();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (!appData.settings.annivRemindLog || typeof appData.settings.annivRemindLog !== 'object') appData.settings.annivRemindLog = {};
+  const log = appData.settings.annivRemindLog;
+  let dirty = false;
   arr.forEach(function (a) {
     const d = new Date(a.date + 'T00:00:00');
     if (isNaN(d.getTime())) return;
-    if (((d.getMonth() + 1) + '-' + d.getDate()) !== md) return;
-    if (appData.settings.annivRemindedYear === year) return;
-    appData.settings.annivRemindedYear = year;
-    saveData();
+    let t = new Date(now.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    if (t < today) t = new Date(now.getFullYear() + 1, d.getMonth(), d.getDate()).getTime();
+    const diff = Math.round((t - today) / 86400000);
+    if (diff !== 0 && diff !== 2) return;
+    const key = periodDateStr(new Date(today)) + '|' + a.name + '|' + diff;
+    if (log[key]) return;
+    log[key] = 1; dirty = true;
     const c = (appData.contacts || [])[0];
     if (!c) return;
-    addMessageTo('contact', c.id, { type: 'text', sender: c.id, time: Date.now(), content: '今天是「' + a.name + '」的纪念日。' });
+    addMessageTo('contact', c.id, {
+      type: 'text', sender: c.id, time: Date.now(),
+      content: diff === 0 ? ('今天是「' + a.name + '」的纪念日。') : ('还有两天就是「' + a.name + '」的纪念日。')
+    });
+    showToast(diff === 0 ? ('今天「' + a.name + '」') : ('「' + a.name + '」还有两天'));
   });
+  if (dirty) saveData();
 }
 
 // ---- ⑥ 自动备份 ----
@@ -13734,6 +13839,7 @@ function runGlobalSearch(q) {
 
 setTimeout(function () { try { autoBackupTick(); } catch (e) {} }, 6000);
 setTimeout(function () { try { checkAnniversaries(); } catch (e) {} }, 4000);
+setInterval(function () { try { checkAnniversaries(); } catch (e) {} }, 10 * 60 * 1000);
 setTimeout(function () { try { refreshPeerStatus(); } catch (e) {} }, 1500);
 
 
@@ -13760,7 +13866,8 @@ var HS_ICON_SVG = {
   gamehist: '<path d="M8 4.5h8v3.8a4 4 0 0 1-8 0z"/><path d="M8 6H5v2a3 3 0 0 0 3 3M16 6h3v2a4 4 0 0 1-3 3M12 12.3V17M8.5 19.5h7"/>',
   love: '<path d="M12 20s-7-4.4-7-9.2A3.8 3.8 0 0 1 12 8a3.8 3.8 0 0 1 7 2.8C19 15.6 12 20 12 20z"/>',
   period: '<rect x="4" y="5.5" width="16" height="15" rx="2.5"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/><circle cx="12" cy="15" r="1.8"/>',
-  photowall: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M5 17l4.5-4 3 2.5 3-3L19 17"/>'
+  photowall: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M5 17l4.5-4 3 2.5 3-3L19 17"/>',
+  wordlib: '<path d="M5.5 5h13v13h-13z"/><path d="M9 9h6M9 12.5h6M9 16h4"/>'
 };
 function hsLineSvg(id) {
   return '<svg class="hs-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (HS_ICON_SVG[id] || HS_ICON_SVG.chat) + '</svg>';
@@ -13775,6 +13882,7 @@ function homeIconInner(a) {
   return hsLineSvg(a.id);
 }
 var hsLongPressTimer = null, hsLongPressAt = 0, hsIconPressId = '';
+var hsDrag = null;
 function hsIconPressDown(e, id) {
   if (e && e.button && e.button !== 0) return;
   hsIconPressId = id;
@@ -13783,8 +13891,100 @@ function hsIconPressDown(e, id) {
     if (hsIconPressId !== id) return;
     hsLongPressAt = Date.now();
     try { if (navigator.vibrate) navigator.vibrate(12); } catch (err) {}
-    hsIconMenu(null, id);
+    hsDrag = { id: id, moved: false };
+    document.addEventListener('pointermove', hsDragMove);
+    document.addEventListener('pointerup', hsDragUp);
+    document.addEventListener('pointercancel', hsDragUp);
+    showToast('拖到另一个图标上，收进文件夹');
   }, 560);
+}
+function hsDragMove() { if (hsDrag) hsDrag.moved = true; }
+function hsDragUp(ev) {
+  document.removeEventListener('pointermove', hsDragMove);
+  document.removeEventListener('pointerup', hsDragUp);
+  document.removeEventListener('pointercancel', hsDragUp);
+  if (!hsDrag) return;
+  var d = hsDrag; hsDrag = null;
+  if (!d.moved) { hsIconMenu(null, d.id); return; }
+  var el = document.elementFromPoint(ev.clientX, ev.clientY);
+  var node = el && el.closest ? el.closest('.hs-app') : null;
+  if (!node) { showToast('放到另一个图标上'); return; }
+  var fid = node.getAttribute('data-folder');
+  var tid = node.getAttribute('data-app');
+  if (fid) { hsAddToFolder(d.id, fid); return; }
+  if (tid && tid !== d.id) { hsMakeFolder(d.id, tid); return; }
+  showToast('放到另一个图标上');
+}
+function hsMakeFolder(idA, idB) {
+  var t = getPhoneTheme();
+  if (!Array.isArray(t.folders)) t.folders = [];
+  var grid = HOME_APPS_A.some(function (a) { return a.id === idA; }) ? 'a' : 'b';
+  t.folders.push({ id: 'f' + Date.now(), name: '文件夹', grid: grid, apps: [idA, idB] });
+  saveData();
+  renderHome();
+  showToast('收进文件夹了');
+}
+function hsAddToFolder(appId, folderId) {
+  var t = getPhoneTheme();
+  if (!Array.isArray(t.folders)) t.folders = [];
+  var f = t.folders.find(function (x) { return x.id === folderId; });
+  if (!f) return;
+  if (f.apps.indexOf(appId) < 0) f.apps.push(appId);
+  saveData();
+  renderHome();
+  showToast('收进「' + f.name + '」了');
+}
+function hsFolderedSet() {
+  var t = getPhoneTheme();
+  var s = {};
+  (t.folders || []).forEach(function (f) { (f.apps || []).forEach(function (id) { s[id] = 1; }); });
+  return s;
+}
+function homeFolderHTML(f) {
+  var apps = (f.apps || []).map(findHomeApp).filter(Boolean).slice(0, 4);
+  var mini = apps.map(function (a) {
+    return '<span class="hs-ficon" style="background:' + a.bg + '">' + homeIconInner(a) + '</span>';
+  }).join('');
+  return '<button class="hs-app hs-folder" data-folder="' + f.id + '" onclick="hsOpenFolder(\'' + f.id + '\')">' +
+    '<span class="hs-folder-box">' + mini + '</span>' +
+    '<span class="hs-app-label">' + escapeHtml(f.name || '文件夹') + '</span>' +
+  '</button>';
+}
+function hsOpenFolder(fid) {
+  var t = getPhoneTheme();
+  var f = (t.folders || []).find(function (x) { return x.id === fid; });
+  if (!f) return;
+  var rows = (f.apps || []).map(function (id) {
+    var a = findHomeApp(id);
+    if (!a) return '';
+    return '<button class="hs-folder-app" onclick="closeModal(window.currentModalId);homeOpen(\'' + id + '\')">' +
+      '<span class="hs-app-icon" style="background:' + a.bg + '">' + homeIconInner(a) + '</span>' +
+      '<span>' + escapeHtml(a.name) + '</span></button>';
+  }).join('');
+  window.currentModalId = showModal(escapeHtml(f.name || '文件夹'),
+    '<div class="hs-folder-grid">' + (rows || '<div class="empty-mini">这是空文件夹</div>') + '</div>',
+    '<button class="btn btn-secondary" onclick="hsRenameFolder(\'' + fid + '\')">改名</button>' +
+    '<button class="btn btn-danger" onclick="hsUnfoldFolder(\'' + fid + '\')">散开</button>' +
+    '<button class="btn btn-primary" onclick="closeModal(window.currentModalId)">关闭</button>');
+}
+function hsRenameFolder(fid) {
+  var t = getPhoneTheme();
+  var f = (t.folders || []).find(function (x) { return x.id === fid; });
+  if (!f) return;
+  var v = prompt('文件夹名字', f.name || '文件夹');
+  if (v === null) return;
+  f.name = v.trim() || f.name;
+  saveData();
+  renderHome();
+  hsOpenFolder(fid);
+}
+function hsUnfoldFolder(fid) {
+  var t = getPhoneTheme();
+  t.folders = (t.folders || []).filter(function (x) { return x.id !== fid; });
+  saveData();
+  renderHome();
+  try { closeModal(window.currentModalId); } catch (e) {}
+  showToast('已散开');
 }
 function hsIconPressCancel() {
   hsIconPressId = '';
@@ -13886,9 +14086,8 @@ var HOME_APPS_B = [
   { id: 'settings', name: '设置', icon: 'fa-cog', bg: 'linear-gradient(145deg,#8b98a9,#5f6d7f)' },
   { id: 'calllog', name: '通话', icon: 'fa-phone', bg: 'linear-gradient(145deg,#58c48f,#2c9c68)' },
   { id: 'gamehist', name: '战绩', icon: 'fa-trophy', bg: 'linear-gradient(145deg,#e6b34c,#c08a1f)' },
-  { id: 'love', name: '情话', icon: 'fa-heart', bg: 'linear-gradient(145deg,#f3a2b5,#d96786)' },
   { id: 'period', name: '经期', icon: 'fa-calendar-check', bg: 'linear-gradient(145deg,#e88f9f,#cf5b72)' },
-  { id: 'photowall', name: '照片墙', icon: 'fa-images', bg: 'linear-gradient(145deg,#7fb7e8,#518fc9)' }
+  { id: 'wordlib', name: '词条库', icon: 'fa-book', bg: 'linear-gradient(145deg,#5a7de0,#3a55b8)' }
 ];
 var HOME_DOCK = [
   { id: 'chat', name: '聊天', icon: 'fa-comment-dots', bg: 'linear-gradient(145deg,#5b93f7,#3f6fe0)', badge: 'chat' },
@@ -13897,17 +14096,20 @@ var HOME_DOCK = [
   { id: 'music', name: '音乐', icon: 'fa-music', bg: 'linear-gradient(145deg,#b378f6,#8350e0)' }
 ];
 function homeAppHTML(a) {
-  return '<button class="hs-app" onclick="homeAppTap(event,\'' + a.id + '\')" oncontextmenu="hsIconMenu(event,\'' + a.id + '\');return false;" onpointerdown="hsIconPressDown(event,\'' + a.id + '\')" onpointerup="hsIconPressCancel()" onpointerleave="hsIconPressCancel()" onpointercancel="hsIconPressCancel()">' +
+  return '<button class="hs-app" data-app="' + a.id + '" onclick="homeAppTap(event,\'' + a.id + '\')" oncontextmenu="hsIconMenu(event,\'' + a.id + '\');return false;" onpointerdown="hsIconPressDown(event,\'' + a.id + '\')" onpointerup="hsIconPressCancel()" onpointerleave="hsIconPressCancel()" onpointercancel="hsIconPressCancel()">' +
     '<span class="hs-app-icon" style="background:' + a.bg + '">' + homeIconInner(a) + '</span>' +
     '<span class="hs-app-label">' + a.name + '</span>' +
     (a.badge ? '<span class="hs-badge" data-hb="' + a.badge + '" style="display:none;"></span>' : '') +
   '</button>';
 }
 function renderHome() {
+  const fset = hsFolderedSet();
+  const t = getPhoneTheme();
+  const fls = Array.isArray(t.folders) ? t.folders : [];
   const g1 = document.getElementById('homeGrid1');
-  if (g1) g1.innerHTML = HOME_APPS_A.map(homeAppHTML).join('');
+  if (g1) g1.innerHTML = HOME_APPS_A.filter(function (x) { return !fset[x.id]; }).map(homeAppHTML).join('') + fls.filter(function (f) { return f.grid === 'a'; }).map(homeFolderHTML).join('');
   const g2 = document.getElementById('homeGrid2');
-  if (g2) g2.innerHTML = HOME_APPS_B.map(homeAppHTML).join('');
+  if (g2) g2.innerHTML = HOME_APPS_B.filter(function (x) { return !fset[x.id]; }).map(homeAppHTML).join('') + fls.filter(function (f) { return f.grid === 'b'; }).map(homeFolderHTML).join('');
   const dock = document.getElementById('homeDock');
   if (dock) dock.innerHTML = HOME_DOCK.map(homeAppHTML).join('');
   refreshHomeClock();
@@ -13981,6 +14183,7 @@ function refreshHomeWidgets() {
       } else { tt.textContent = '还没人在听'; ts.textContent = '点这里发起'; }
     }
   } catch (e) {}
+  try { renderHomeExtraWidgets(); } catch (e) {}
   try { updateHomeLyric(); } catch (e) {}
 }
 function homeOpen(id) {
@@ -13990,7 +14193,13 @@ function homeOpen(id) {
   if (id === 'letters') { switchPage('letters'); return; }
   if (id === 'settings') { switchPage('settings'); return; }
   if (id === 'music') { openMusicApp(); return; }
-  if (id === 'together') { if (togetherSession) openTogetherPanel(); else openTogetherPicker(); return; }
+  if (id === 'together') {
+    if (togetherSession) {
+      try { selectConversation(togetherSession.chatId, togetherSession.chatType); switchPage('chat'); } catch (e) {}
+      openTogetherPanel();
+    } else openTogetherPicker();
+    return;
+  }
   if (id === 'fun') { openFunMenu(); return; }
   if (id === 'weather') { openWeatherCard(); return; }
   if (id === 'anniversary') { openAnniversaryModal(); return; }
@@ -13998,9 +14207,10 @@ function homeOpen(id) {
     if (!appData.currentChatId) { switchPage('chat'); showToast('先选一个会话'); return; }
     openChatSurveyEditor(null); return;
   }
-  if (id === 'notes') { switchPage('settings'); openPanelById('notesCollapsible'); switchNotesTab('notes'); return; }
-  if (id === 'favorites') { switchPage('settings'); openPanelById('favoritesCollapsible'); return; }
-  if (id === 'wallet') { switchPage('settings'); openPanelById('walletCollapsible'); return; }
+  if (id === 'notes') { openAppPage('notes'); return; }
+  if (id === 'favorites') { openAppPage('favorites'); return; }
+  if (id === 'wallet') { openAppPage('wallet'); return; }
+  if (id === 'wordlib') { openWordLibApp(); return; }
   if (id === 'backup') { switchPage('settings'); openPanelById('backupCollapsible'); return; }
   if (id === 'selfcheck') { runSelfCheck(); return; }
   if (id === 'calllog') { openCallLogModal(); return; }
@@ -14200,7 +14410,7 @@ setTimeout(function () {
 
 
 // ==================== 自检 / 诊断（v34.6） ====================
-const SELF_CHECK_VER = '37.3';
+const SELF_CHECK_VER = '37.4';
 const ERR_LOG_KEY = 'vislta_error_log';
 const ERR_LOG_MAX = 80;
 
@@ -14461,6 +14671,9 @@ function getPhoneTheme() {
   if (typeof t.widgets.today !== 'boolean') t.widgets.today = true;
   if (typeof t.widgets.music !== 'boolean') t.widgets.music = true;
   if (typeof t.widgets.lyric !== 'boolean') t.widgets.lyric = true;
+  if (typeof t.widgets.love !== 'boolean') t.widgets.love = false;
+  if (typeof t.widgets.photo !== 'boolean') t.widgets.photo = false;
+  if (typeof t.widgets.together !== 'boolean') t.widgets.together = true;
   if (!Array.isArray(t.widgetOrder)) t.widgetOrder = ['today', 'music'];
   if (typeof t.autoColor !== 'boolean') t.autoColor = false;
   if (!t.customColor) t.customColor = '';
@@ -14488,7 +14701,7 @@ function applyHomeWidgetPrefs() {
   var wrap = document.getElementById('homeWidgets');
   var map = { today: document.querySelector('#homeWidgets .hs-today'), music: document.querySelector('#homeWidgets .hs-now') };
   if (wrap) {
-    wrap.style.display = (t.widgets.today || t.widgets.music) ? '' : 'none';
+    wrap.style.display = (t.widgets.today || t.widgets.music || t.widgets.love || t.widgets.photo || t.widgets.together) ? '' : 'none';
     Object.keys(map).forEach(function (id, i) {
       var el = map[id];
       if (!el) return;
@@ -14496,6 +14709,13 @@ function applyHomeWidgetPrefs() {
       el.style.order = String(t.widgetOrder.indexOf(id) >= 0 ? t.widgetOrder.indexOf(id) : i);
     });
   }
+  var allThree = !!(t.widgets.love && t.widgets.photo && t.widgets.together);
+  var hid = function (id, show) { var e = document.getElementById(id); if (e) { e.style.display = show ? '' : 'none'; e.style.order = '2'; } };
+  hid('hsWgMerged', allThree);
+  hid('hsWgLove', t.widgets.love && !allThree);
+  hid('hsWgPhoto', t.widgets.photo && !allThree);
+  hid('hsWgTogether', t.widgets.together && !allThree);
+  try { renderHomeExtraWidgets(); } catch (e) {}
   if (t.widgets.lyric === false) {
     var ly = document.getElementById('homeLyric');
     if (ly) ly.style.display = 'none';
@@ -14574,7 +14794,11 @@ function renderPhoneThemeBodyInto() {
       '<button class="pt-chip' + (t.widgets.today ? ' on' : '') + '" onclick="toggleHomeWidget(\'today\')">今天</button>' +
       '<button class="pt-chip' + (t.widgets.music ? ' on' : '') + '" onclick="toggleHomeWidget(\'music\')">正在听</button>' +
       '<button class="pt-chip' + (t.widgets.lyric ? ' on' : '') + '" onclick="toggleHomeWidget(\'lyric\')">歌词</button>' +
-      '<button class="pt-chip" onclick="swapHomeWidgets()">今天 ↔ 正在听</button></div></div>' +
+      '<button class="pt-chip" onclick="swapHomeWidgets()">今天 ↔ 正在听</button>' +
+      '<button class="pt-chip' + (t.widgets.love ? ' on' : '') + '" onclick="toggleHomeWidget(\'love\')">情话</button>' +
+      '<button class="pt-chip' + (t.widgets.photo ? ' on' : '') + '" onclick="toggleHomeWidget(\'photo\')">照片墙</button>' +
+      '<button class="pt-chip' + (t.widgets.together ? ' on' : '') + '" onclick="toggleHomeWidget(\'together\')">一起听</button></div>' +
+      '<div class="pt-note">情话、照片墙、一起听三个全勾，会合并成一个「我们」小组件；只勾一个就单独显示。</div></div>' +
     '<div class="pt-row"><div class="pt-label">桌面图标</div><div class="pt-chips">' +
       '<button class="pt-chip" onclick="resetAllHomeIcons()">全部恢复默认</button></div>' +
       '<div class="pt-note">长按桌面上的单个图标，可以从相册换图或恢复默认。</div></div>';
@@ -14810,6 +15034,34 @@ function toggleTogetherChat() {
     setTimeout(function () { var i = document.getElementById('tgChatInput'); if (i) i.focus(); }, 240);
   }
 }
+var __tgGrip = null;
+function tgChatGripDown(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  var c = document.getElementById('tgChat');
+  if (!c) return;
+  var cy = (e.touches && e.touches[0]) ? e.touches[0].clientY : e.clientY;
+  var r = c.getBoundingClientRect();
+  __tgGrip = { y: cy, h: r.height };
+  document.addEventListener('pointermove', tgChatGripMove);
+  document.addEventListener('pointerup', tgChatGripUp);
+  document.addEventListener('pointercancel', tgChatGripUp);
+}
+function tgChatGripMove(e) {
+  if (!__tgGrip) return;
+  var c = document.getElementById('tgChat');
+  if (!c) return;
+  var cy = (e.touches && e.touches[0]) ? e.touches[0].clientY : e.clientY;
+  var h = __tgGrip.h + (__tgGrip.y - cy);
+  h = Math.max(180, Math.min(window.innerHeight - 90, h));
+  c.style.height = h + 'px';
+  c.style.maxHeight = 'none';
+}
+function tgChatGripUp() {
+  __tgGrip = null;
+  document.removeEventListener('pointermove', tgChatGripMove);
+  document.removeEventListener('pointerup', tgChatGripUp);
+  document.removeEventListener('pointercancel', tgChatGripUp);
+}
 function renderTogetherChat(force) {
   if (!togetherSession) return;
   var box = document.getElementById('tgChatList');
@@ -14863,7 +15115,7 @@ function tgChatSend() {
         }
       } catch (e) {}
     }, 900);
-  }, randomInt(1100, 2400));
+  }, replyPaceMs());
 }
 
 // ==================== v40.0：互动小游戏 ====================
@@ -14890,32 +15142,83 @@ function finishGame(kind, name, result, detail) {
   try {
     addMessage({ type: 'game', sender: getSelfId(), time: Date.now(), game: { kind: 'result', name: name, result: result, detail: detail || '', done: true } });
   } catch (e) {}
+  try { setTimeout(function () { showGameResultActions(kind, name, result, detail); }, 260); } catch (e) {}
 }
-var GAME_KINDS = ['', 'rps', 'ttt', 'gomoku', 'guess', 'idiom', 'draw'];
-var GAME_LABELS = { rps: '石头剪刀布', ttt: '井字棋', gomoku: '五子棋', guess: '猜数字', idiom: '成语接龙', draw: '你画我猜' };
+var __gameSeries = null;
+function gameReplay(kind) {
+  try { closeModal(window.currentModalId); } catch (e) {}
+  setTimeout(function () { openGameByKind(kind); }, 120);
+}
+function gameSeriesStart(kind) {
+  if (!__gameSeries || __gameSeries.kind !== kind) __gameSeries = { kind: kind, my: 0, ta: 0 };
+  try { closeModal(window.currentModalId); } catch (e) {}
+  showToast('三局两胜，开始');
+  setTimeout(function () { openGameByKind(kind); }, 120);
+}
+function gameSeriesQuit() {
+  __gameSeries = null;
+  try { closeModal(window.currentModalId); } catch (e) {}
+  showToast('这轮三局两胜先结束');
+}
+function showGameResultActions(kind, name, result, detail) {
+  var title = '本局结果';
+  var resTxt = result === 'win' ? '你赢了' : (result === 'lose' ? '你输了' : '平局');
+  var cls = result === 'win' ? 'win' : (result === 'lose' ? 'lose' : '');
+  var html = '';
+  var btns = '';
+  if (__gameSeries && __gameSeries.kind === kind) {
+    if (result === 'win') __gameSeries.my++;
+    else if (result === 'lose') __gameSeries.ta++;
+    if (__gameSeries.my >= 2 || __gameSeries.ta >= 2) {
+      title = '三局两胜 · 结束';
+      var winSeries = __gameSeries.my > __gameSeries.ta;
+      html = '<div class="game-series"><div class="game-series-score">比分 ' + __gameSeries.my + ' : ' + __gameSeries.ta + '</div>' +
+        '<div class="game-res ' + (winSeries ? 'win' : 'lose') + '">' + (winSeries ? '你拿下这轮' : 'TA 拿下这轮') + '</div>' +
+        '<div class="game-sub" style="margin-top:8px;">本局：' + resTxt + (detail ? (' · ' + escapeHtml(detail)) : '') + '</div></div>';
+      btns += '<button class="btn btn-primary" onclick="gameSeriesStart(\'' + kind + '\')">再来一轮</button>';
+      __gameSeries = null;
+    } else {
+      title = '三局两胜 · 进行中';
+      html = '<div class="game-series"><div class="game-series-score">' + escapeHtml(name) + '  ' + __gameSeries.my + ' : ' + __gameSeries.ta + '</div>' +
+        '<div class="game-res ' + cls + '">本局 ' + resTxt + (detail ? (' · ' + escapeHtml(detail)) : '') + '</div></div>';
+      btns += '<button class="btn btn-primary" onclick="gameReplay(\'' + kind + '\')">下一局</button>' +
+        '<button class="btn btn-secondary" onclick="gameSeriesQuit()">不打了</button>';
+    }
+  } else {
+    html = '<div class="game-series"><div class="game-series-score">' + escapeHtml(name) + '</div>' +
+      '<div class="game-res ' + cls + '">' + resTxt + (detail ? (' · ' + escapeHtml(detail)) : '') + '</div></div>';
+    btns += '<button class="btn btn-primary" onclick="gameSeriesStart(\'' + kind + '\')">三局两胜</button>' +
+      '<button class="btn btn-secondary" onclick="gameReplay(\'' + kind + '\')">继续玩</button>';
+  }
+  window.currentModalId = showModal(title, html,
+    btns + '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>');
+}
+var GAME_KINDS = ['', 'ttt', 'gomoku', 'guess', 'idiom', 'speed', 'memory', 'compare', 'reversi'];
+var GAME_LABELS = { ttt: '井字棋', gomoku: '五子棋', guess: '猜数字', idiom: '成语接龙', speed: '手速比拼', memory: '记忆翻牌', compare: '比大小', reversi: '黑白棋' };
 function openFunMenu() {
   if (!appData.currentChatId) { showToast('先选一个会话'); return; }
   var body = '<div class="game-sub">选一个发起邀请，对方可以接受或拒绝</div><div class="fun-grid">' +
-    '<button class="fun-item" onclick="closeModal(window.currentModalId);sendGameInvite(1)"><i class="fas fa-hand-scissors"></i><span>石头剪刀布</span></button>' +
-    '<button class="fun-item" onclick="closeModal(window.currentModalId);sendGameInvite(2)"><i class="fas fa-hashtag"></i><span>井字棋</span></button>' +
-    '<button class="fun-item" onclick="closeModal(window.currentModalId);sendGameInvite(3)"><i class="fas fa-border-all"></i><span>五子棋</span></button>' +
-    '<button class="fun-item" onclick="closeModal(window.currentModalId);sendGameInvite(4)"><i class="fas fa-question"></i><span>猜数字</span></button>' +
-    '<button class="fun-item" onclick="closeModal(window.currentModalId);sendGameInvite(5)"><i class="fas fa-book"></i><span>成语接龙</span></button>' +
-    '<button class="fun-item" onclick="closeModal(window.currentModalId);sendGameInvite(6)"><i class="fas fa-paintbrush"></i><span>你画我猜</span></button>' +
-    '<button class="fun-item" onclick="closeModal(window.currentModalId);funDice()"><i class="fas fa-dice"></i><span>掷骰子</span></button>' +
-    '<button class="fun-item" onclick="closeModal(window.currentModalId);funCoin()"><i class="fas fa-coins"></i><span>抛硬币</span></button>' +
+    '<button class="fun-item" onclick="closeModal(window.currentModalId);sendGameInvite(1)"><i class="fas fa-hashtag"></i><span>井字棋</span></button>' +
+    '<button class="fun-item" onclick="closeModal(window.currentModalId);sendGameInvite(2)"><i class="fas fa-border-all"></i><span>五子棋</span></button>' +
+    '<button class="fun-item" onclick="closeModal(window.currentModalId);sendGameInvite(3)"><i class="fas fa-question"></i><span>猜数字</span></button>' +
+    '<button class="fun-item" onclick="closeModal(window.currentModalId);sendGameInvite(4)"><i class="fas fa-book"></i><span>成语接龙</span></button>' +
+    '<button class="fun-item" onclick="closeModal(window.currentModalId);sendGameInvite(5)"><i class="fas fa-bolt"></i><span>手速比拼</span></button>' +
+    '<button class="fun-item" onclick="closeModal(window.currentModalId);sendGameInvite(6)"><i class="fas fa-clone"></i><span>记忆翻牌</span></button>' +
+    '<button class="fun-item" onclick="closeModal(window.currentModalId);sendGameInvite(7)"><i class="fas fa-sort-numeric-up"></i><span>比大小</span></button>' +
+    '<button class="fun-item" onclick="closeModal(window.currentModalId);sendGameInvite(8)"><i class="fas fa-circle-dot"></i><span>黑白棋</span></button>' +
     '<button class="fun-item" onclick="closeModal(window.currentModalId);peerInviteGame(true)"><i class="fas fa-envelope-open-text"></i><span>等 TA 约我</span></button>' +
-    '<button class="fun-item" onclick="closeModal(window.currentModalId);openWeatherCard()"><i class="fas fa-cloud-sun"></i><span>天气卡片</span></button>' +
     '</div>';
   window.currentModalId = showModal('小游戏', body, '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">取消</button>');
 }
 function openGameByKind(kind) {
-  if (kind === 'rps') return openRpsGame();
   if (kind === 'ttt') return openTttGame();
   if (kind === 'gomoku') return openGomokuGame();
   if (kind === 'guess') return openGuessGame();
   if (kind === 'idiom') return openIdiomGame();
-  if (kind === 'draw') return openDrawGuessGame();
+  if (kind === 'speed') return openSpeedGame();
+  if (kind === 'memory') return openMemoryGame();
+  if (kind === 'compare') return openCompareGame();
+  if (kind === 'reversi') return openReversiGame();
 }
 function gameInviteByTime(time) {
   var key = tgKey(appData.currentChatType, appData.currentChatId);
@@ -14930,7 +15233,7 @@ function sendGameInvite(kind) {
   var time = Date.now();
   var inv = { id: 'gi' + time, kind: kind, name: name, status: 'pending', fromSelf: true };
   addMessage({ type: 'gameinvite', sender: getSelfId(), time: time, inv: inv });
-  setTimeout(function () { resolveOutgoingGameInvite(tgKey(type, id), time); }, randomInt(1300, 2400));
+  setTimeout(function () { resolveOutgoingGameInvite(tgKey(type, id), time); }, replyPaceMs());
 }
 function resolveOutgoingGameInvite(key, time) {
   var arr = appData.chatRecords[key] || [];
@@ -14959,7 +15262,7 @@ function peerInviteGame(force) {
     if (force) showToast('还有一条邀请没处理');
     return;
   }
-  var kinds = ['rps', 'ttt', 'gomoku', 'guess', 'idiom', 'draw'];
+  var kinds = ['ttt', 'gomoku', 'guess', 'idiom', 'speed', 'memory', 'compare', 'reversi'];
   var kind = randomPick(kinds);
   var name = GAME_LABELS[kind];
   var time = Date.now();
@@ -15062,7 +15365,7 @@ function rpsPick(my) {
     saveData();
     gameLogPush('rps', '石头剪刀布', res);
     if (appData.currentChatId === chatId && appData.currentChatType === chatType) renderChatMessages();
-  }, randomInt(1200, 2200));
+  }, replyPaceMs());
 }
 
 // ---- 井字棋 ----
@@ -15351,6 +15654,291 @@ function dgSend() {
   showToast(correct ? 'TA 猜中了！' : ('TA 猜成了「' + guess + '」'));
 }
 
+// ---- 手速比拼 ----
+var __speed = null, __speedIv = null;
+function openSpeedGame() {
+  __speed = { run: false, count: 0, left: 10, over: false };
+  if (__speedIv) { clearInterval(__speedIv); __speedIv = null; }
+  window.currentModalId = showModal('手速比拼', '<div id="speedBody"></div>', '<button class="btn btn-secondary" onclick="speedQuit()">关闭</button>');
+  renderSpeedBody();
+}
+function renderSpeedBody() {
+  var box = document.getElementById('speedBody');
+  if (!box || !__speed) return;
+  box.innerHTML = '<div class="game-sub">10 秒，看谁点得多</div>' +
+    '<div class="speed-count" id="speedCount">' + __speed.count + '</div>' +
+    '<div class="gb-status" id="speedLeft">' + (__speed.run ? ('还剩 ' + __speed.left.toFixed(1) + ' 秒') : '准备好就点开始') + '</div>' +
+    (__speed.run ? '<button class="speed-tap" onclick="speedTap()">点！</button>'
+                 : '<div style="text-align:center;"><button class="btn btn-primary" onclick="speedStart()">开始</button></div>');
+}
+function speedStart() {
+  if (!__speed || __speed.run) return;
+  __speed.run = true; __speed.count = 0;
+  var end = Date.now() + 10000;
+  renderSpeedBody();
+  if (__speedIv) clearInterval(__speedIv);
+  __speedIv = setInterval(function () {
+    if (!__speed) { clearInterval(__speedIv); __speedIv = null; return; }
+    __speed.left = Math.max(0, (end - Date.now()) / 1000);
+    var l = document.getElementById('speedLeft');
+    if (l) l.textContent = '还剩 ' + __speed.left.toFixed(1) + ' 秒';
+    if (Date.now() >= end) { clearInterval(__speedIv); __speedIv = null; speedFinish(); }
+  }, 100);
+}
+function speedTap() {
+  if (!__speed || !__speed.run) return;
+  __speed.count++;
+  var c = document.getElementById('speedCount');
+  if (c) c.textContent = __speed.count;
+}
+function speedFinish() {
+  if (!__speed) return;
+  __speed.run = false; __speed.over = true;
+  var my = __speed.count, ta = randomInt(18, 55);
+  var res = my > ta ? 'win' : (my < ta ? 'lose' : 'draw');
+  finishGame('speed', '手速比拼', res, '你 ' + my + ' 下 · TA ' + ta + ' 下');
+  __speed = null;
+}
+function speedQuit() {
+  if (__speedIv) { clearInterval(__speedIv); __speedIv = null; }
+  __speed = null;
+  try { closeModal(window.currentModalId); } catch (e) {}
+}
+// ---- 记忆翻牌 ----
+var __mem = null;
+var MEM_ICONS = ['🌸', '🍀', '🌙', '⭐', '❄️', '🎧', '🍬', '🍵'];
+function openMemoryGame() {
+  var deck = [];
+  MEM_ICONS.forEach(function (ic) { deck.push({ k: ic, t: false }); deck.push({ k: ic, t: false }); });
+  for (var i = deck.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var tmp = deck[i]; deck[i] = deck[j]; deck[j] = tmp;
+  }
+  __mem = { cards: deck, open: [], my: 0, ta: 0, turn: 'me', busy: false, over: false };
+  window.currentModalId = showModal('记忆翻牌', '<div id="memBody"></div>', '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>');
+  renderMemBody();
+}
+function renderMemBody() {
+  var box = document.getElementById('memBody');
+  if (!box || !__mem) return;
+  var cells = __mem.cards.map(function (c, i) {
+    var shown = c.t || __mem.open.indexOf(i) >= 0;
+    var cls = 'gb-cell' + (c.t ? ' win' : '') + (shown ? ' x' : '');
+    return '<button class="' + cls + '" onclick="memFlip(' + i + ')">' + (shown ? c.k : '') + '</button>';
+  }).join('');
+  var st = __mem.over ? '' : (__mem.turn === 'me' ? '轮到你 · 翻两张' : 'TA 在翻…');
+  box.innerHTML = '<div class="game-sub">4×4 八对牌 · 翻对得分并继续，翻错换人</div>' +
+    '<div class="gb-status" style="font-weight:600;">你 ' + __mem.my + ' 分 · TA ' + __mem.ta + ' 分</div>' +
+    '<div class="gb-board" style="grid-template-columns:repeat(4,1fr);width:min(88vw,300px)">' + cells + '</div>' +
+    '<div class="gb-status">' + st + '</div>';
+}
+function memCheckEnd() {
+  var done = __mem.cards.every(function (c) { return c.t; });
+  if (!done) return false;
+  __mem.over = true;
+  var res = __mem.my > __mem.ta ? 'win' : (__mem.my < __mem.ta ? 'lose' : 'draw');
+  finishGame('memory', '记忆翻牌', res, '你 ' + __mem.my + ' : ' + __mem.ta);
+  return true;
+}
+function memFlip(i) {
+  if (!__mem || __mem.over || __mem.busy || __mem.turn !== 'me') return;
+  var c = __mem.cards[i];
+  if (!c || c.t || __mem.open.indexOf(i) >= 0) return;
+  __mem.open.push(i);
+  renderMemBody();
+  if (__mem.open.length < 2) return;
+  var a = __mem.open[0], b = __mem.open[1];
+  if (__mem.cards[a].k === __mem.cards[b].k) {
+    __mem.cards[a].t = true; __mem.cards[b].t = true;
+    __mem.my++; __mem.open = [];
+    renderMemBody();
+    memCheckEnd();
+    return;
+  }
+  __mem.busy = true;
+  setTimeout(function () {
+    if (!__mem) return;
+    __mem.open = []; __mem.busy = false; __mem.turn = 'ta';
+    renderMemBody();
+    setTimeout(memAiTurn, 560);
+  }, 760);
+}
+function memAiTurn() {
+  if (!__mem || __mem.over) return;
+  __mem.busy = true;
+  var left = [];
+  __mem.cards.forEach(function (c, i) { if (!c.t) left.push(i); });
+  if (left.length < 2) { __mem.busy = false; memCheckEnd(); return; }
+  var pair = null;
+  for (var i = 0; i < left.length && !pair; i++) {
+    for (var j = i + 1; j < left.length; j++) {
+      if (__mem.cards[left[i]].k === __mem.cards[left[j]].k) { pair = [left[i], left[j]]; break; }
+    }
+  }
+  var pick;
+  if (pair && Math.random() < 0.72) pick = pair;
+  else {
+    var sh = left.slice().sort(function () { return Math.random() - 0.5; });
+    pick = [sh[0], sh[1]];
+  }
+  __mem.open = [pick[0], pick[1]];
+  renderMemBody();
+  setTimeout(function () {
+    if (!__mem) return;
+    if (__mem.cards[pick[0]].k === __mem.cards[pick[1]].k) {
+      __mem.cards[pick[0]].t = true; __mem.cards[pick[1]].t = true;
+      __mem.ta++; __mem.open = []; __mem.busy = false;
+      renderMemBody();
+      if (memCheckEnd()) return;
+      setTimeout(memAiTurn, 420);
+    } else {
+      __mem.open = []; __mem.busy = false; __mem.turn = 'me';
+      renderMemBody();
+    }
+  }, 700);
+}
+// ---- 比大小 ----
+var __cmp = null;
+var CMP_RANKS = ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+var CMP_SUITS = ['♠', '♥', '♦', '♣'];
+function cmpDrawCard() {
+  var r = Math.floor(Math.random() * CMP_RANKS.length);
+  var s = Math.floor(Math.random() * CMP_SUITS.length);
+  return { r: r, txt: CMP_SUITS[s] + CMP_RANKS[r] };
+}
+function openCompareGame() {
+  __cmp = { my: 0, ta: 0, over: false, myCard: null, taCard: null, msg: '抽一张，和 TA 比点数' };
+  window.currentModalId = showModal('比大小', '<div id="cmpBody"></div>', '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>');
+  renderCompareBody();
+}
+function renderCompareBody() {
+  var box = document.getElementById('cmpBody');
+  if (!box || !__cmp) return;
+  box.innerHTML = '<div class="game-sub">一副牌五十二张 · A 最大 · 同点重抽 · 三局两胜</div>' +
+    '<div class="cmp-cards">' +
+      '<div class="cmp-card' + (__cmp.myCard ? '' : ' back') + '"><span class="cmp-who">你</span><span class="cmp-face">' + (__cmp.myCard ? escapeHtml(__cmp.myCard.txt) : '？') + '</span></div>' +
+      '<div class="cmp-vs">vs</div>' +
+      '<div class="cmp-card' + (__cmp.taCard ? '' : ' back') + '"><span class="cmp-who">TA</span><span class="cmp-face">' + (__cmp.taCard ? escapeHtml(__cmp.taCard.txt) : '？') + '</span></div>' +
+    '</div>' +
+    '<div class="gb-status" style="font-weight:600;">你 ' + __cmp.my + ' : ' + __cmp.ta + ' TA</div>' +
+    '<div class="gb-status">' + escapeHtml(__cmp.msg || '') + '</div>' +
+    (__cmp.over ? '' : '<div style="text-align:center;"><button class="btn btn-primary" onclick="cmpDraw()">抽牌</button></div>');
+}
+function cmpDraw() {
+  if (!__cmp || __cmp.over) return;
+  var a = cmpDrawCard(), b = cmpDrawCard();
+  __cmp.myCard = a; __cmp.taCard = b;
+  if (a.r === b.r) { __cmp.msg = '同点，重抽'; renderCompareBody(); return; }
+  if (a.r > b.r) { __cmp.my++; __cmp.msg = '你赢了这局'; } else { __cmp.ta++; __cmp.msg = 'TA 赢了这局'; }
+  if (__cmp.my >= 2 || __cmp.ta >= 2) {
+    __cmp.over = true;
+    var res = __cmp.my >= 2 ? 'win' : 'lose';
+    __cmp.msg = __cmp.my >= 2 ? '三局两胜，你赢了' : '三局两胜，TA 赢了';
+    renderCompareBody();
+    finishGame('compare', '比大小', res, '你 ' + __cmp.my + ' : ' + __cmp.ta);
+    return;
+  }
+  renderCompareBody();
+}
+// ---- 黑白棋 ----
+var __rev = null;
+var REV_DIRS = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+function revFlipsAt(b, idx, ch) {
+  if (b[idx]) return [];
+  var r = Math.floor(idx / 8), c = idx % 8;
+  var op = ch === '●' ? '○' : '●';
+  var out = [];
+  for (var d = 0; d < 8; d++) {
+    var dr = REV_DIRS[d][0], dc = REV_DIRS[d][1];
+    var rr = r + dr, cc = c + dc, line = [];
+    while (rr >= 0 && rr < 8 && cc >= 0 && cc < 8 && b[rr * 8 + cc] === op) {
+      line.push(rr * 8 + cc); rr += dr; cc += dc;
+    }
+    if (line.length && rr >= 0 && rr < 8 && cc >= 0 && cc < 8 && b[rr * 8 + cc] === ch) out = out.concat(line);
+  }
+  return out;
+}
+function revHasMove(b, ch) {
+  for (var i = 0; i < 64; i++) if (!b[i] && revFlipsAt(b, i, ch).length) return true;
+  return false;
+}
+function openReversiGame() {
+  var b = [];
+  for (var i = 0; i < 64; i++) b.push('');
+  b[27] = '○'; b[28] = '●'; b[35] = '●'; b[36] = '○';
+  __rev = { board: b, turn: '●', over: false, msg: '你先 · 你黑 ●' };
+  window.currentModalId = showModal('黑白棋', '<div id="revBody"></div>', '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>');
+  renderRevBody();
+}
+function renderRevBody() {
+  var box = document.getElementById('revBody');
+  if (!box || !__rev) return;
+  var b = __rev.board;
+  var bc = 0, wc = 0;
+  b.forEach(function (v) { if (v === '●') bc++; else if (v === '○') wc++; });
+  var cells = b.map(function (v, i) {
+    var valid = !v && !__rev.over && __rev.turn === '●' && revFlipsAt(b, i, '●').length > 0;
+    var cls = 'gb-cell g' + (v === '●' ? ' x' : (v === '○' ? ' o' : '')) + (valid ? ' rev-valid' : '');
+    return '<button class="' + cls + '" onclick="revClick(' + i + ')">' + (v || (valid ? '·' : '')) + '</button>';
+  }).join('');
+  box.innerHTML = '<div class="game-sub">八乘八 · 夹住就翻 · 子多者胜</div>' +
+    '<div class="gb-status" style="font-weight:600;">● ' + bc + '　:　' + wc + ' ○</div>' +
+    '<div class="gb-board rev-board" style="grid-template-columns:repeat(8,1fr);gap:2px;width:min(92vw,330px)">' + cells + '</div>' +
+    '<div class="gb-status">' + escapeHtml(__rev.msg || '') + '</div>';
+}
+function revCheckEnd() {
+  var b = __rev.board;
+  if (revHasMove(b, '●') || revHasMove(b, '○')) return false;
+  var bc = 0, wc = 0;
+  b.forEach(function (v) { if (v === '●') bc++; else if (v === '○') wc++; });
+  __rev.over = true; __rev.turn = '';
+  var res = bc > wc ? 'win' : (bc < wc ? 'lose' : 'draw');
+  __rev.msg = '● ' + bc + ' : ' + wc + ' ○';
+  renderRevBody();
+  finishGame('reversi', '黑白棋', res, __rev.msg);
+  return true;
+}
+function revClick(i) {
+  if (!__rev || __rev.over || __rev.turn !== '●') return;
+  var b = __rev.board;
+  var flips = revFlipsAt(b, i, '●');
+  if (!flips.length) return;
+  b[i] = '●';
+  flips.forEach(function (x) { b[x] = '●'; });
+  __rev.turn = '○';
+  if (revCheckEnd()) return;
+  if (!revHasMove(b, '○')) {
+    __rev.turn = '●'; __rev.msg = 'TA 没子可下，跳过';
+    renderRevBody();
+    return;
+  }
+  renderRevBody();
+  setTimeout(revAiTurn, 560);
+}
+function revAiTurn() {
+  if (!__rev || __rev.over || __rev.turn !== '○') return;
+  var b = __rev.board;
+  var best = -1, bestN = -1;
+  for (var i = 0; i < 64; i++) {
+    if (b[i]) continue;
+    var f = revFlipsAt(b, i, '○');
+    if (f.length > bestN || (f.length === bestN && Math.random() < 0.3)) { best = i; bestN = f.length; }
+  }
+  if (best < 0) { __rev.turn = '●'; renderRevBody(); revCheckEnd(); return; }
+  var fl = revFlipsAt(b, best, '○');
+  b[best] = '○';
+  fl.forEach(function (x) { b[x] = '○'; });
+  __rev.turn = '●';
+  __rev.msg = 'TA 落子了';
+  if (revCheckEnd()) return;
+  renderRevBody();
+  if (!revHasMove(b, '●')) {
+    __rev.turn = '○'; __rev.msg = '你没子可下，跳过';
+    renderRevBody();
+    setTimeout(revAiTurn, 700);
+  }
+}
+
 // ---- 战绩 ----
 function openGameHistoryModal() {
   var logs = Array.isArray(appData.gameLog) ? appData.gameLog : [];
@@ -15468,6 +16056,225 @@ function sendLoveQuoteToChat() {
   closeModal(window.currentModalId);
   showToast('已发送');
 }
+// ---- 情话小组件 / 照片墙小组件 / 一起听小组件 ----
+function getLoveQuotePool() {
+  var c = (appData.settings.loveQuoteList || []).filter(function (x) { return typeof x === 'string' && x.trim(); });
+  return c.length ? c : LOVE_QUOTES;
+}
+function getTodayLoveQuote() {
+  var pool = getLoveQuotePool();
+  var ds = periodDateStr(new Date());
+  if (appData.settings.loveQuoteDay === ds && appData.settings.loveQuoteToday) return appData.settings.loveQuoteToday;
+  var q = pool[Math.floor(Math.random() * pool.length)];
+  appData.settings.loveQuoteDay = ds;
+  appData.settings.loveQuoteToday = q;
+  try { saveData(); } catch (e) {}
+  return q;
+}
+var __loveQuoteImportMode = 'txt';
+function openLoveQuoteManager() {
+  var pool = getLoveQuotePool();
+  var body = '<div class="love-quote-box"><i class="fas fa-quote-left"></i><p>' + escapeHtml(getTodayLoveQuote()) + '</p></div>' +
+    '<div class="setting-desc" style="margin:8px 0 4px;">自定义情话：一行一条，也可以导入 TXT / JSON。</div>' +
+    '<textarea class="input" id="loveQuoteListInput" rows="5" style="width:100%;box-sizing:border-box;font-size:12px;">' + escapeHtml(pool.join('\n')) + '</textarea>' +
+    '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">' +
+    '<button class="btn btn-secondary" style="padding:6px 10px;font-size:12px;" onclick="importLoveQuoteFile(\'txt\')">导入 TXT</button>' +
+    '<button class="btn btn-secondary" style="padding:6px 10px;font-size:12px;" onclick="importLoveQuoteFile(\'json\')">导入 JSON</button>' +
+    '<button class="btn btn-secondary" style="padding:6px 10px;font-size:12px;" onclick="loveQuoteShuffleToday()">换一句</button>' +
+    '</div>' +
+    '<input type="file" id="loveQuoteFileInput" style="display:none" onchange="loveQuoteFilePicked(this)">';
+  window.currentModalId = showModal('情话', body,
+    '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>' +
+    '<button class="btn btn-primary" onclick="saveLoveQuoteList()">保存</button>');
+}
+function saveLoveQuoteList() {
+  var el = document.getElementById('loveQuoteListInput');
+  var arr = ((el && el.value) || '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+  appData.settings.loveQuoteList = arr;
+  appData.settings.loveQuoteDay = '';
+  appData.settings.loveQuoteToday = '';
+  saveData();
+  try { renderHomeExtraWidgets(); } catch (e) {}
+  closeModal(window.currentModalId);
+  showToast('情话存好了');
+}
+function importLoveQuoteFile(mode) {
+  __loveQuoteImportMode = mode;
+  var f = document.getElementById('loveQuoteFileInput');
+  if (!f) return;
+  f.accept = mode === 'json' ? '.json,application/json' : '.txt,text/plain';
+  f.value = '';
+  f.click();
+}
+function loveQuoteFilePicked(inp) {
+  var f = inp.files && inp.files[0];
+  if (!f) return;
+  var rd = new FileReader();
+  rd.onload = function () {
+    var txt = String(rd.result || '');
+    var arr = [];
+    if (__loveQuoteImportMode === 'json') {
+      try {
+        var j = JSON.parse(txt);
+        arr = Array.isArray(j) ? j : (j.quotes || j.loveQuotes || []);
+      } catch (e) { showToast('JSON 读不了'); return; }
+    } else {
+      arr = txt.split(/\r?\n/);
+    }
+    arr = arr.map(function (s) { return String(s).trim(); }).filter(Boolean);
+    if (!arr.length) { showToast('没读到内容'); return; }
+    appData.settings.loveQuoteList = arr;
+    appData.settings.loveQuoteDay = '';
+    appData.settings.loveQuoteToday = '';
+    saveData();
+    try { renderHomeExtraWidgets(); } catch (e) {}
+    try { closeModal(window.currentModalId); } catch (e) {}
+    showToast('导入 ' + arr.length + ' 条');
+  };
+  rd.readAsText(f);
+}
+function loveQuoteShuffleToday() {
+  appData.settings.loveQuoteDay = '';
+  appData.settings.loveQuoteToday = '';
+  saveData();
+  try { renderHomeExtraWidgets(); } catch (e) {}
+  var pool = getLoveQuotePool();
+  showToast('换了一句');
+  openLoveQuoteManager();
+}
+function hsPhotoWidgetToday() {
+  var photos = appData.settings.photoWallPhotos || [];
+  if (!photos.length) return '';
+  var idx = Math.floor(Date.now() / 86400000) % photos.length;
+  return photos[idx] || '';
+}
+function hsAnnivDaysText() {
+  var arr = appData.settings.anniversaries || [];
+  if (!arr.length) return '';
+  var d = new Date(arr[0].date + 'T00:00:00');
+  if (isNaN(d.getTime())) return '';
+  var now = new Date();
+  var today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  var d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  var diff = Math.round((today - d0) / 86400000);
+  if (diff >= 0) return '第 ' + (diff + 1) + ' 天';
+  return '还有 ' + Math.abs(diff) + ' 天';
+}
+function hsPhotoWidgetHtml() {
+  var src = hsPhotoWidgetToday();
+  if (!src) return '<div class="hs-wg-k">OUR PHOTO</div><div class="hs-wg-empty">点这里，从相册加照片</div>';
+  var style = Number(appData.settings.photoWallStyle) || 1;
+  var days = hsAnnivDaysText();
+  var words = ['今天也很好', '和你一起', '留一点光', '我们在'];
+  var word = words[Math.floor(Date.now() / 86400000) % words.length];
+  if (style === 1) {
+    return '<div class="hs-pw hs-pw1"><img src="' + src + '" alt=""><div class="hs-pw-glass"><div class="hs-pw-w">' + escapeHtml(word) + '</div><div class="hs-pw-d">' + days + '</div></div></div>';
+  }
+  if (style === 2) {
+    return '<div class="hs-pw hs-pw2"><img src="' + src + '" alt=""><div class="hs-pw-mask"><div class="hs-pw-w">' + escapeHtml(word) + '</div><div class="hs-pw-d">' + days + '</div><div class="hs-pw-en">OUR MOMENTS</div></div></div>';
+  }
+  return '<div class="hs-pw hs-pw3"><img src="' + src + '" alt=""><div class="hs-pw-cap">' + escapeHtml(word) + (days ? (' · ' + days) : '') + '</div><div class="hs-pw-en">ALWAYS WITH YOU</div></div>';
+}
+function hsTogetherWidgetHtml() {
+  if (togetherSession) {
+    return '<div class="hs-wg-k">一起听</div><div class="hs-wg-t">♪ ' + escapeHtml(togetherSession.songName || '一起听') + '</div><div class="hs-wg-s">和 ' + escapeHtml(tgCurrentPeerName()) + ' 在一起听</div>';
+  }
+  return '<div class="hs-wg-k">一起听</div><div class="hs-wg-t">还没人在听</div><div class="hs-wg-s">点这里发起</div>';
+}
+function hsMergedWidgetHtml() {
+  var src = hsPhotoWidgetToday();
+  var q = getTodayLoveQuote();
+  var days = hsAnnivDaysText();
+  var tg = togetherSession
+    ? ('♪ ' + escapeHtml(togetherSession.songName || '一起听') + ' · ' + escapeHtml(tgCurrentPeerName()))
+    : '还没在一起听';
+  return '<div class="hs-wm-top"><span class="hs-wm-k">我们</span><span class="hs-wm-d">' + days + '</span></div>' +
+    '<div class="hs-wm-photo"' + (src ? (' style="background-image:url(' + src + ')"') : '') + '>' + (src ? '' : '<span class="hs-wm-noimg">加一张照片</span>') + '</div>' +
+    '<div class="hs-wm-q">' + escapeHtml(q) + '</div>' +
+    '<div class="hs-wm-tg">' + tg + '</div>';
+}
+function renderHomeExtraWidgets() {
+  var lv = document.getElementById('hsWgLove');
+  if (lv && lv.style.display !== 'none') lv.innerHTML = '<div class="hs-wg-k">小情话</div><div class="hs-wg-q">' + escapeHtml(getTodayLoveQuote()) + '</div>';
+  var ph = document.getElementById('hsWgPhoto');
+  if (ph && ph.style.display !== 'none') ph.innerHTML = hsPhotoWidgetHtml();
+  var tg = document.getElementById('hsWgTogether');
+  if (tg && tg.style.display !== 'none') tg.innerHTML = hsTogetherWidgetHtml();
+  var mg = document.getElementById('hsWgMerged');
+  if (mg && mg.style.display !== 'none') mg.innerHTML = hsMergedWidgetHtml();
+}
+function hsMergedTap() {
+  var body = '<div class="pt-chips" style="justify-content:center;">' +
+    '<button class="pt-chip" onclick="closeModal(window.currentModalId);openPhotoWidgetManager()">照片</button>' +
+    '<button class="pt-chip" onclick="closeModal(window.currentModalId);openLoveQuoteManager()">情话</button>' +
+    '<button class="pt-chip" onclick="closeModal(window.currentModalId);homeOpen(\'together\')">一起听</button>' +
+    '</div>';
+  window.currentModalId = showModal('我们', body, '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>');
+}
+function openPhotoWidgetManager() {
+  var photos = appData.settings.photoWallPhotos || [];
+  var style = Number(appData.settings.photoWallStyle) || 1;
+  var thumbs = photos.map(function (src, i) {
+    return '<div class="hs-phm-item"><img src="' + src + '" alt=""><span class="hs-phm-del" onclick="photoWidgetDel(' + i + ')"><i class="fas fa-times"></i></span></div>';
+  }).join('');
+  var body = '<div class="setting-desc" style="margin-bottom:8px;">照片只存在这里，不会动聊天里的图。</div>' +
+    '<div style="display:flex;gap:8px;margin-bottom:8px;">' +
+    '<button class="btn btn-primary" style="flex:1;padding:7px;font-size:12px;" onclick="photoWidgetAdd()">从相册加照片</button>' +
+    '<button class="btn btn-secondary" style="flex:1;padding:7px;font-size:12px;" onclick="photoWidgetClear()">清空</button>' +
+    '</div>' +
+    '<div class="pt-chips" style="margin-bottom:8px;">' +
+    [1, 2, 3].map(function (n) { return '<button class="pt-chip' + (style === n ? ' on' : '') + '" onclick="setPhotoWidgetStyle(' + n + ')">样式 ' + n + '</button>'; }).join('') +
+    '</div>' +
+    '<div class="hs-phm-grid">' + (thumbs || '<div class="empty-mini">还没有照片</div>') + '</div>' +
+    '<input type="file" id="photoWidgetFileInput" accept="image/*" multiple style="display:none" onchange="photoWidgetFilesPicked(this)">';
+  window.currentModalId = showModal('照片墙小组件', body, '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>');
+}
+function photoWidgetAdd() {
+  var f = document.getElementById('photoWidgetFileInput');
+  if (f) { f.value = ''; f.click(); }
+}
+function photoWidgetFilesPicked(inp) {
+  var fs = inp.files;
+  if (!fs || !fs.length) return;
+  if (!Array.isArray(appData.settings.photoWallPhotos)) appData.settings.photoWallPhotos = [];
+  var i = 0;
+  function next() {
+    if (i >= fs.length) {
+      saveData();
+      try { renderHomeExtraWidgets(); } catch (e) {}
+      try { openPhotoWidgetManager(); } catch (e) {}
+      showToast('照片加好了');
+      return;
+    }
+    var f = fs[i++];
+    __wallFromFile(f, function (durl) {
+      appData.settings.photoWallPhotos.push(durl);
+      next();
+    });
+  }
+  next();
+}
+function photoWidgetDel(i) {
+  var a = appData.settings.photoWallPhotos || [];
+  a.splice(i, 1);
+  appData.settings.photoWallPhotos = a;
+  saveData();
+  try { renderHomeExtraWidgets(); } catch (e) {}
+  openPhotoWidgetManager();
+}
+function photoWidgetClear() {
+  if (!confirm('清空照片墙的照片？')) return;
+  appData.settings.photoWallPhotos = [];
+  saveData();
+  try { renderHomeExtraWidgets(); } catch (e) {}
+  openPhotoWidgetManager();
+}
+function setPhotoWidgetStyle(n) {
+  appData.settings.photoWallStyle = n;
+  saveData();
+  try { renderHomeExtraWidgets(); } catch (e) {}
+  openPhotoWidgetManager();
+}
 
 // ---- 经期日历 ----
 var __pcalView = null;
@@ -15516,6 +16323,98 @@ function renderPeriodCalendar() {
     '<div class="pcal-grid">' + cells + '</div>' +
     '<div class="pcal-note">本月标记 ' + count + ' 天 · 点日期标记或取消</div>';
 }
+
+// ---- 经期 / 纪念日提醒 + 经期安慰 ----
+var PERIOD_COMFORTS = [
+  '今天冰的换成温的了，别喝凉的。',
+  '疼就说一声，我在。',
+  '我守着你。',
+  '暖水袋放桌边了，抱着。',
+  '别硬撑，累了就靠我。',
+  '这几天我陪着你。',
+  '红糖水煮好了，趁热。',
+  '手给我，我暖暖。',
+  '我坐这儿，你睡。',
+  '疼就靠过来，别忍。',
+  '冰的我全收了，一样都不给你。',
+  '别熬夜，早点躺下。',
+  '药放床头了，需要就拿。',
+  '今天什么都别干，歇着。',
+  '冷了就靠我背上。',
+  '别一个人扛，我陪着你。',
+  '我就在边上，别怕。',
+  '被子盖好，脚别露在外头。',
+  '肚子我给你揉揉，好一点。',
+  '药喝了没，没喝我去拿。',
+  '睡吧，我关灯，不走。',
+  '醒了叫我，我在。',
+  '别逞强，宝宝。',
+  '今天别出门了，风大。',
+  '想哭就哭，我在这。',
+  '手冷就塞我兜里。',
+  '别撑着，我在。'
+];
+function periodDateStr(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function periodAddDays(ds, n) {
+  var d = new Date(ds + 'T00:00:00');
+  d.setDate(d.getDate() + n);
+  return periodDateStr(d);
+}
+function periodDayDiff(a, b) {
+  return Math.round((new Date(b + 'T00:00:00').getTime() - new Date(a + 'T00:00:00').getTime()) / 86400000);
+}
+function periodComfortTarget() {
+  if (appData.currentChatId) return { type: appData.currentChatType || 'contact', id: appData.currentChatId };
+  try {
+    var list = getConversations().filter(function (c) { return !c.archived; });
+    if (list.length) return { type: list[0].type || 'contact', id: list[0].id };
+  } catch (e) {}
+  var c = (appData.contacts || []).find(function (x) { return !x.deleted; });
+  if (c) return { type: 'contact', id: c.id };
+  return null;
+}
+function sendPeriodComfort() {
+  var tgt = periodComfortTarget();
+  if (!tgt) return;
+  var txt = randomPick(PERIOD_COMFORTS);
+  addMessageTo(tgt.type, tgt.id, { type: 'text', sender: getSelfId(), time: Date.now(), content: txt, comfort: true });
+  try { renderConversations(); } catch (e) {}
+  if (appData.currentChatId === tgt.id) { try { renderChatMessages(); } catch (e) {} }
+  showToast('小安慰已发');
+}
+function periodDayAction(ds) {
+  showToast('经期来了，好好歇着');
+  sendPeriodComfort();
+}
+function periodReminderTick() {
+  var marks = (appData.settings.periodMarks || []).slice().sort();
+  if (!marks.length) return;
+  var today = periodDateStr(new Date());
+  if (!appData.settings.periodRemindLog || typeof appData.settings.periodRemindLog !== 'object') appData.settings.periodRemindLog = {};
+  var log = appData.settings.periodRemindLog;
+  var starts = [];
+  for (var i = 0; i < marks.length; i++) {
+    if (i === 0 || periodDayDiff(marks[i - 1], marks[i]) > 1) starts.push(marks[i]);
+  }
+  var dirty = false;
+  if (marks.indexOf(today) >= 0 && starts.indexOf(today) >= 0) {
+    if (!log['day-' + today]) { log['day-' + today] = 1; dirty = true; setTimeout(periodDayAction, 800); }
+  }
+  var lastStart = starts[starts.length - 1];
+  var cycle = Number(appData.settings.periodCycleDays) || 28;
+  var next = periodAddDays(lastStart, cycle);
+  var dd = periodDayDiff(today, next);
+  if (dd === 2) {
+    if (!log['adv-' + next]) { log['adv-' + next] = 1; dirty = true; showToast('经期还有两天，注意点'); }
+  } else if (dd === 0) {
+    if (!log['day-' + next]) { log['day-' + next] = 1; dirty = true; setTimeout(function () { periodDayAction(next); }, 800); }
+  }
+  if (dirty) saveData();
+}
+setTimeout(function () { try { periodReminderTick(); } catch (e) {} }, 5200);
+setInterval(function () { try { periodReminderTick(); } catch (e) {} }, 10 * 60 * 1000);
 
 // ---- 照片墙 ----
 var __photoWallList = [];
@@ -15750,4 +16649,92 @@ function addEmojiGroup() {
   saveData();
   renderEmojiGroupManager();
   showToast('分组已建');
+}
+
+// ---- 记事本 / 收藏夹 / 钱包 / 词条库 App 页 ----
+var __appPageMoved = [];
+function __appPageTake(id) {
+  var el = document.getElementById(id);
+  if (!el) return null;
+  __appPageMoved.push({ el: el, parent: el.parentNode, next: el.nextSibling });
+  var body = document.getElementById('appPageBody');
+  if (body) body.appendChild(el);
+  return el;
+}
+function openAppPage(kind) {
+  closeAppPage();
+  var titles = { notes: '记事本', favorites: '收藏夹', wallet: '钱包' };
+  var src = { notes: 'notesPanelBody', favorites: 'favoritesPanelBody', wallet: 'walletPanelBody' };
+  var ov = document.createElement('div');
+  ov.id = 'appPageOverlay';
+  ov.className = 'app-page';
+  ov.innerHTML = '<div class="app-page-top"><button class="app-page-btn" onclick="closeAppPage()"><i class="fas fa-chevron-left"></i></button>' +
+    '<div class="app-page-title">' + (titles[kind] || '') + '</div><div style="width:38px"></div></div>' +
+    '<div class="app-page-body" id="appPageBody"></div>';
+  document.body.appendChild(ov);
+  requestAnimationFrame(function () { ov.classList.add('open'); });
+  var node = document.getElementById(src[kind]);
+  if (node) {
+    __appPageMoved.push({ el: node, parent: node.parentNode, next: node.nextSibling });
+    var body = document.getElementById('appPageBody');
+    if (body) body.appendChild(node);
+  }
+  try {
+    if (kind === 'notes') { notesTab = 'notes'; renderNotesPanel(); }
+    else if (kind === 'favorites') renderFavoritesPanel();
+    else if (kind === 'wallet') refreshWalletPanel();
+  } catch (e) {}
+}
+function openWordLibApp() {
+  closeAppPage();
+  var ov = document.createElement('div');
+  ov.id = 'appPageOverlay';
+  ov.className = 'app-page';
+  ov.innerHTML = '<div class="app-page-top"><button class="app-page-btn" onclick="closeAppPage()"><i class="fas fa-chevron-left"></i></button>' +
+    '<div class="app-page-title">词条库</div><div style="width:38px"></div></div>' +
+    '<div class="app-page-tabs"><button class="app-page-tab on" id="appPageTabWords" onclick="wordLibTab(\'words\')">词条库</button>' +
+    '<button class="app-page-tab" id="appPageTabEmoji" onclick="wordLibTab(\'emoji\')">表情包</button></div>' +
+    '<div class="app-page-body" id="appPageBody"></div>';
+  document.body.appendChild(ov);
+  requestAnimationFrame(function () { ov.classList.add('open'); });
+  wordLibTab('words');
+}
+function wordLibTab(t) {
+  var body = document.getElementById('appPageBody');
+  if (!body) return;
+  if (!body.dataset.wordlibInit) {
+    body.dataset.wordlibInit = '1';
+    var w0 = document.getElementById('wordsCollapsible');
+    var e0 = document.getElementById('emojiCollapsible');
+    if (w0) { __appPageMoved.push({ el: w0, parent: w0.parentNode, next: w0.nextSibling }); body.appendChild(w0); }
+    if (e0) { __appPageMoved.push({ el: e0, parent: e0.parentNode, next: e0.nextSibling }); body.appendChild(e0); }
+  }
+  var w = document.getElementById('appPageTabWords'), e = document.getElementById('appPageTabEmoji');
+  if (w) w.classList.toggle('on', t === 'words');
+  if (e) e.classList.toggle('on', t === 'emoji');
+  var wc = document.getElementById('wordsCollapsible');
+  var ec = document.getElementById('emojiCollapsible');
+  if (wc) { wc.style.display = t === 'words' ? '' : 'none'; wc.classList.add('open'); }
+  if (ec) { ec.style.display = t === 'emoji' ? '' : 'none'; if (t === 'emoji') ec.classList.add('open'); }
+  try {
+    if (t === 'emoji') renderEmojiLists();
+    else { renderWordCategories(); renderWordList(); }
+  } catch (err) {}
+}
+function closeAppPage() {
+  var ov = document.getElementById('appPageOverlay');
+  if (!ov) return;
+  for (var i = __appPageMoved.length - 1; i >= 0; i--) {
+    var m = __appPageMoved[i];
+    try {
+      if (m.el && m.el.style) m.el.style.display = '';
+      if (m.parent) {
+        if (m.next && m.next.parentNode === m.parent) m.parent.insertBefore(m.el, m.next);
+        else m.parent.appendChild(m.el);
+      }
+    } catch (err) {}
+  }
+  __appPageMoved = [];
+  ov.classList.remove('open');
+  setTimeout(function () { try { ov.parentNode && ov.parentNode.removeChild(ov); } catch (e) {} }, 260);
 }
