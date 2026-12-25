@@ -9090,6 +9090,7 @@ function deleteEmoji(type, idx) {
   if (!confirm('确定删除该表情吗？')) return;
   if (type === 'my') {
     appData.myEmojis.splice(idx, 1);
+    if (Array.isArray(appData.myEmojiGroups)) appData.myEmojiGroups.splice(idx, 1);
   } else {
     appData.otherEmojis.splice(idx, 1);
   }
@@ -9101,6 +9102,7 @@ function deleteEmoji(type, idx) {
 function clearMyEmojis() {
   if (!confirm('确定清空我的所有表情吗？')) return;
   appData.myEmojis = [];
+  appData.myEmojiGroups = [];
   saveData();
   renderEmojiLists();
   showToast('已清空');
@@ -13755,7 +13757,10 @@ var HS_ICON_SVG = {
   backup: '<ellipse cx="12" cy="6.5" rx="7" ry="3"/><path d="M5 6.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5M5 11.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>',
   settings: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M18 6l-1.4 1.4M7.4 16.6L6 18"/>',
   calllog: '<path d="M7.2 4.5l2.2 3-1.4 2a15 15 0 0 0 6.5 6.5l2-1.4 3 2.2-1 3.2c-.3.8-1 1.3-1.9 1.2C9.8 20.5 3.5 14.2 2.8 7.4c-.1-.9.4-1.6 1.2-1.9z"/>',
-  gamehist: '<path d="M8 4.5h8v3.8a4 4 0 0 1-8 0z"/><path d="M8 6H5v2a3 3 0 0 0 3 3M16 6h3v2a4 4 0 0 1-3 3M12 12.3V17M8.5 19.5h7"/>'
+  gamehist: '<path d="M8 4.5h8v3.8a4 4 0 0 1-8 0z"/><path d="M8 6H5v2a3 3 0 0 0 3 3M16 6h3v2a4 4 0 0 1-3 3M12 12.3V17M8.5 19.5h7"/>',
+  love: '<path d="M12 20s-7-4.4-7-9.2A3.8 3.8 0 0 1 12 8a3.8 3.8 0 0 1 7 2.8C19 15.6 12 20 12 20z"/>',
+  period: '<rect x="4" y="5.5" width="16" height="15" rx="2.5"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/><circle cx="12" cy="15" r="1.8"/>',
+  photowall: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M5 17l4.5-4 3 2.5 3-3L19 17"/>'
 };
 function hsLineSvg(id) {
   return '<svg class="hs-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (HS_ICON_SVG[id] || HS_ICON_SVG.chat) + '</svg>';
@@ -13880,7 +13885,10 @@ var HOME_APPS_B = [
   { id: 'backup', name: '数据备份', icon: 'fa-database', bg: 'linear-gradient(145deg,#9b7a5e,#7a5b41)' },
   { id: 'settings', name: '设置', icon: 'fa-cog', bg: 'linear-gradient(145deg,#8b98a9,#5f6d7f)' },
   { id: 'calllog', name: '通话', icon: 'fa-phone', bg: 'linear-gradient(145deg,#58c48f,#2c9c68)' },
-  { id: 'gamehist', name: '战绩', icon: 'fa-trophy', bg: 'linear-gradient(145deg,#e6b34c,#c08a1f)' }
+  { id: 'gamehist', name: '战绩', icon: 'fa-trophy', bg: 'linear-gradient(145deg,#e6b34c,#c08a1f)' },
+  { id: 'love', name: '情话', icon: 'fa-heart', bg: 'linear-gradient(145deg,#f3a2b5,#d96786)' },
+  { id: 'period', name: '经期', icon: 'fa-calendar-check', bg: 'linear-gradient(145deg,#e88f9f,#cf5b72)' },
+  { id: 'photowall', name: '照片墙', icon: 'fa-images', bg: 'linear-gradient(145deg,#7fb7e8,#518fc9)' }
 ];
 var HOME_DOCK = [
   { id: 'chat', name: '聊天', icon: 'fa-comment-dots', bg: 'linear-gradient(145deg,#5b93f7,#3f6fe0)', badge: 'chat' },
@@ -13997,6 +14005,9 @@ function homeOpen(id) {
   if (id === 'selfcheck') { runSelfCheck(); return; }
   if (id === 'calllog') { openCallLogModal(); return; }
   if (id === 'gamehist') { openGameHistoryModal(); return; }
+  if (id === 'love') { openLoveQuotes(); return; }
+  if (id === 'period') { openPeriodCalendar(); return; }
+  if (id === 'photowall') { openPhotoWall(); return; }
 }
 function refreshHomeClock() {
   const c = document.getElementById('homeClock');
@@ -14189,7 +14200,7 @@ setTimeout(function () {
 
 
 // ==================== 自检 / 诊断（v34.6） ====================
-const SELF_CHECK_VER = '37.2';
+const SELF_CHECK_VER = '37.3';
 const ERR_LOG_KEY = 'vislta_error_log';
 const ERR_LOG_MAX = 80;
 
@@ -15422,3 +15433,321 @@ setTimeout(function () {
   try { applyPhoneTheme(); } catch (e) {}
   try { updateHomeLyric(); } catch (e) {}
 }, 700);
+
+// ==================== v37.2+：未做功能补齐 ====================
+var LOVE_QUOTES = [
+  '月亮很亮，亮也没用，没用也亮。我喜欢你，喜欢也没用，没用也喜欢。',
+  '你不用多好，我喜欢就好；我没有很好，你不嫌弃就好。',
+  '世界万物皆苦，你明目张胆的偏爱就是救赎。',
+  '我想陪你走很远的路，看很多次月亮，说很多句晚安。',
+  '你不用刻意温柔，你可以冲我发小脾气，我哄你就好。',
+  '我见众生皆草木，唯你是青山。',
+  '你是我藏在心底，连风都不舍得告诉的秘密。',
+  '只要你回头，我就在；只要你想走，我就陪。',
+  '喜欢是棋逢对手，爱是甘拜下风。',
+  '今晚的月色真美，风也温柔，你也是。',
+  '如果世界对你不温柔，那我把我的温柔都给你。',
+  '我想和你一起生活，在某个安静的小城，共享无尽的黄昏。'
+];
+var __loveQuoteIdx = Math.floor(Math.random() * LOVE_QUOTES.length);
+function openLoveQuotes() {
+  window.currentModalId = showModal('情话', '<div id="loveQuoteBox" class="love-quote-box"></div>',
+    '<button class="btn btn-secondary" onclick="nextLoveQuote()"><i class="fas fa-rotate"></i> 换一句</button>' +
+    '<button class="btn btn-primary" onclick="sendLoveQuoteToChat()"><i class="fas fa-paper-plane"></i> 发到当前会话</button>');
+  renderLoveQuote();
+}
+function renderLoveQuote() {
+  var box = document.getElementById('loveQuoteBox');
+  if (!box) return;
+  box.innerHTML = '<i class="fas fa-quote-left"></i><p>' + escapeHtml(LOVE_QUOTES[__loveQuoteIdx] || '') + '</p>';
+}
+function nextLoveQuote() { __loveQuoteIdx = (__loveQuoteIdx + 1) % LOVE_QUOTES.length; renderLoveQuote(); }
+function sendLoveQuoteToChat() {
+  if (!appData.currentChatId) { showToast('先选一个会话'); return; }
+  addMessage({ type: 'text', sender: getSelfId(), time: Date.now(), content: LOVE_QUOTES[__loveQuoteIdx] });
+  closeModal(window.currentModalId);
+  showToast('已发送');
+}
+
+// ---- 经期日历 ----
+var __pcalView = null;
+function pcalStr(y, m, d) { return y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0'); }
+function openPeriodCalendar() {
+  if (!Array.isArray(appData.settings.periodMarks)) appData.settings.periodMarks = [];
+  var d = new Date();
+  __pcalView = { y: d.getFullYear(), m: d.getMonth() };
+  window.currentModalId = showModal('经期日历', '<div id="periodBody"></div>',
+    '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>');
+  renderPeriodCalendar();
+}
+function periodMove(delta) {
+  if (!__pcalView) return;
+  __pcalView.m += delta;
+  if (__pcalView.m < 0) { __pcalView.m = 11; __pcalView.y--; }
+  if (__pcalView.m > 11) { __pcalView.m = 0; __pcalView.y++; }
+  renderPeriodCalendar();
+}
+function periodToggle(dateStr) {
+  var a = appData.settings.periodMarks || [];
+  var i = a.indexOf(dateStr);
+  if (i >= 0) a.splice(i, 1); else a.push(dateStr);
+  appData.settings.periodMarks = a;
+  saveData();
+  renderPeriodCalendar();
+}
+function renderPeriodCalendar() {
+  var box = document.getElementById('periodBody');
+  if (!box || !__pcalView) return;
+  var y = __pcalView.y, m = __pcalView.m;
+  var first = new Date(y, m, 1).getDay();
+  var days = new Date(y, m + 1, 0).getDate();
+  var today = new Date();
+  var marks = appData.settings.periodMarks || [];
+  var cells = '';
+  for (var i = 0; i < first; i++) cells += '<div class="pcal-day blank"></div>';
+  for (var d = 1; d <= days; d++) {
+    var ds = pcalStr(y, m, d);
+    var cls = 'pcal-day' + (marks.indexOf(ds) >= 0 ? ' on' : '') + ((today.getFullYear() === y && today.getMonth() === m && today.getDate() === d) ? ' today' : '');
+    cells += '<button class="' + cls + '" onclick="periodToggle(\'' + ds + '\')">' + d + '</button>';
+  }
+  var count = marks.filter(function (x) { return x.indexOf(y + '-' + String(m + 1).padStart(2, '0')) === 0; }).length;
+  box.innerHTML = '<div class="pcal-head"><button class="btn btn-secondary pcal-nav" onclick="periodMove(-1)"><i class="fas fa-chevron-left"></i></button><b>' + y + ' 年 ' + (m + 1) + ' 月</b><button class="btn btn-secondary pcal-nav" onclick="periodMove(1)"><i class="fas fa-chevron-right"></i></button></div>' +
+    '<div class="pcal-week"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>' +
+    '<div class="pcal-grid">' + cells + '</div>' +
+    '<div class="pcal-note">本月标记 ' + count + ' 天 · 点日期标记或取消</div>';
+}
+
+// ---- 照片墙 ----
+var __photoWallList = [];
+function collectPhotoWall() {
+  var out = [], seen = {};
+  function add(src) { if (typeof src !== 'string' || !src || seen[src]) return; seen[src] = 1; out.push(src); }
+  Object.keys(appData.chatRecords || {}).forEach(function (key) {
+    (appData.chatRecords[key] || []).forEach(function (m) {
+      if (m && m.type === 'image' && !m.recalled && m.content) add(m.content);
+    });
+  });
+  (appData.moments || []).forEach(function (m) { (m.images || []).forEach(add); });
+  return out;
+}
+function openPhotoWall() {
+  __photoWallList = collectPhotoWall();
+  var html = __photoWallList.length ? '<div class="photo-wall">' + __photoWallList.map(function (src, i) {
+    return '<button class="photo-wall-item" onclick="openPhotoWallAt(' + i + ')"><img src="' + src + '" alt=""></button>';
+  }).join('') + '</div>' : '<div class="empty-state" style="padding:30px;"><i class="fas fa-images"></i><p>还没有照片</p></div>';
+  window.currentModalId = showModal('照片墙', html, '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>');
+}
+function openPhotoWallAt(i) {
+  var src = __photoWallList[i];
+  if (!src) return;
+  try { closeModal(window.currentModalId); } catch (e) {}
+  openImagePreview(src, __photoWallList);
+}
+
+// ---- 长截图 ----
+var __lastLongShot = '';
+function __shotRoundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+}
+function __shotWrap(ctx, text, maxW) {
+  var lines = [], line = '';
+  String(text || '').split('\n').forEach(function (para) {
+    if (!para) { lines.push(''); return; }
+    for (var i = 0; i < para.length; i++) {
+      var ch = para[i];
+      if (ctx.measureText(line + ch).width > maxW && line) { lines.push(line); line = ch; }
+      else line += ch;
+    }
+    if (line) { lines.push(line); line = ''; }
+  });
+  if (!lines.length) lines.push('');
+  return lines;
+}
+function __shotText(m) {
+  if (!m) return '';
+  if (m.type === 'text') return m.content || '';
+  if (m.type === 'image') return '[图片]';
+  try { return formatLastMsg(m); } catch (e) { return '[消息]'; }
+}
+function exportLongScreenshot() {
+  document.querySelectorAll('.dropdown-menu.show').forEach(function (m) { m.classList.remove('show'); });
+  if (!appData.currentChatId) { showToast('先选一个会话'); return; }
+  var key = tgKey(appData.currentChatType, appData.currentChatId);
+  var all = appData.chatRecords[key] || [];
+  if (!all.length) { showToast('这个会话还没有消息'); return; }
+  var msgs = all.slice(-80);
+  var W = 720, pad = 34, maxBubble = 540, lh = 31, fs = 21;
+  var tmp = document.createElement('canvas').getContext('2d');
+  tmp.font = fs + 'px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  var rows = [];
+  var total = 110;
+  msgs.forEach(function (m) {
+    var lines = __shotWrap(tmp, __shotText(m), maxBubble);
+    if (lines.length > 12) lines = lines.slice(0, 12).concat(['…']);
+    var h = 22 + lines.length * lh + 18;
+    var mine = isSelf(m.sender);
+    rows.push({ lines: lines, h: h, mine: mine, who: mine ? '我' : (appData.currentChatType === 'group' ? (function () { var c = (appData.contacts || []).find(function (x) { return x.id === m.sender; }); return c ? c.name : 'TA'; })() : (document.getElementById('chatTitle').textContent || 'TA')) });
+    total += h;
+  });
+  if (total > 16000) { total = 16000; }
+  var c = document.createElement('canvas');
+  c.width = W; c.height = total;
+  var ctx = c.getContext('2d');
+  ctx.fillStyle = '#eef3fa'; ctx.fillRect(0, 0, W, total);
+  ctx.fillStyle = '#f8fbff'; ctx.fillRect(0, 0, W, 84);
+  ctx.fillStyle = '#2c3e50'; ctx.font = 'bold 26px -apple-system, sans-serif'; ctx.textBaseline = 'middle';
+  ctx.fillText((document.getElementById('chatTitle').textContent || '聊天') + ' · 聊天记录', pad, 42);
+  var y = 106;
+  rows.forEach(function (r) {
+    if (y + r.h > total) return;
+    var textW = Math.min(maxBubble, Math.max.apply(null, r.lines.map(function (l) { return tmp.measureText(l).width; })) + 28);
+    var bx = r.mine ? W - pad - textW : pad;
+    ctx.fillStyle = 'rgba(0,0,0,.03)'; __shotRoundRect(ctx, bx, y + 17, textW, r.h - 22, 16); ctx.fill();
+    ctx.fillStyle = r.mine ? '#b8d4ef' : '#ffffff'; __shotRoundRect(ctx, bx, y + 15, textW, r.h - 22, 16); ctx.fill();
+    ctx.fillStyle = '#7890aa'; ctx.font = '16px -apple-system, sans-serif'; ctx.textBaseline = 'top';
+    ctx.fillText(r.who, r.mine ? W - pad - ctx.measureText(r.who).width : pad, y);
+    ctx.fillStyle = '#2c3e50'; ctx.font = fs + 'px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    r.lines.forEach(function (line, li) { ctx.fillText(line, bx + 14, y + 24 + li * lh); });
+    y += r.h;
+  });
+  try {
+    __lastLongShot = c.toDataURL('image/png');
+    window.currentModalId = showModal('聊天长截图', '<div style="max-height:58vh;overflow:auto;border-radius:12px;"><img src="' + __lastLongShot + '" style="width:100%;display:block;border-radius:12px;"></div>',
+      '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button><button class="btn btn-primary" onclick="saveLongScreenshot()"><i class="fas fa-download"></i> 保存图片</button>');
+  } catch (e) { showToast('截图生成失败'); }
+}
+function saveLongScreenshot() {
+  if (!__lastLongShot) return;
+  var a = document.createElement('a');
+  a.href = __lastLongShot;
+  a.download = '聊天长截图_' + new Date().toISOString().slice(0, 10) + '.png';
+  document.body.appendChild(a); a.click(); a.remove();
+  showToast('已保存');
+}
+
+// ---- 预约发送 ----
+function __localDT(ts) {
+  var d = new Date(ts);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + 'T' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+function openScheduleSendModal() {
+  if (!appData.currentChatId) { showToast('先选一个会话'); return; }
+  if (!Array.isArray(appData.settings.scheduledMessages)) appData.settings.scheduledMessages = [];
+  var def = __localDT(Date.now() + 5 * 60 * 1000);
+  var body = '<div class="pt-label">发给：' + escapeHtml(document.getElementById('chatTitle').textContent || '当前会话') + '</div>' +
+    '<textarea class="input" id="schedMsgText" rows="4" placeholder="要预约发送的内容…" style="width:100%;box-sizing:border-box;margin-bottom:10px;"></textarea>' +
+    '<input class="input" id="schedMsgTime" type="datetime-local" value="' + def + '" style="width:100%;box-sizing:border-box;margin-bottom:10px;">' +
+    '<div class="pt-note">到时间会自动发到当前会话，App 开着就行。</div>';
+  window.currentModalId = showModal('预约发送', body, '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">取消</button><button class="btn btn-primary" onclick="saveScheduledMessage()">预约</button>');
+}
+function saveScheduledMessage() {
+  var txt = (document.getElementById('schedMsgText').value || '').trim();
+  var t = document.getElementById('schedMsgTime').value;
+  if (!txt) { showToast('先写内容'); return; }
+  var at = new Date(t).getTime();
+  if (!at || at < Date.now() + 5000) { showToast('时间要晚于现在'); return; }
+  var list = appData.settings.scheduledMessages || [];
+  list.push({ id: 'sched' + Date.now(), chatType: appData.currentChatType, chatId: appData.currentChatId, content: txt, at: at });
+  appData.settings.scheduledMessages = list;
+  saveData();
+  closeModal(window.currentModalId);
+  showToast('已预约');
+}
+function schedTick() {
+  var list = appData.settings && appData.settings.scheduledMessages;
+  if (!Array.isArray(list) || !list.length) return;
+  var now = Date.now(), keep = [], sent = 0;
+  list.forEach(function (s) {
+    if (!s || !s.at || !s.chatId) return;
+    if (s.at <= now) {
+      try {
+        addMessageTo(s.chatType || 'contact', s.chatId, { type: 'text', sender: getSelfId(), time: Date.now(), content: s.content || '' });
+        sent++;
+      } catch (e) {}
+    } else keep.push(s);
+  });
+  if (sent) { appData.settings.scheduledMessages = keep; saveData(); showToast('预约消息已发送'); }
+}
+setInterval(function () { try { schedTick(); } catch (e) {} }, 15000);
+
+// ---- 表情包分组 ----
+var currentEmojiGroup = '全部';
+function ensureEmojiGroups() {
+  if (!appData.settings) appData.settings = {};
+  if (!Array.isArray(appData.settings.emojiGroups) || !appData.settings.emojiGroups.length) appData.settings.emojiGroups = ['默认'];
+  if (!Array.isArray(appData.myEmojiGroups)) appData.myEmojiGroups = [];
+  while (appData.myEmojiGroups.length < (appData.myEmojis || []).length) appData.myEmojiGroups.push('默认');
+  if (appData.myEmojiGroups.length > (appData.myEmojis || []).length) appData.myEmojiGroups.length = (appData.myEmojis || []).length;
+  (appData.myEmojiGroups || []).forEach(function (g, i) { if (appData.settings.emojiGroups.indexOf(g) < 0) appData.settings.emojiGroups.push(g); });
+}
+function renderEmojiPanel() {
+  ensureEmojiGroups();
+  var grid = document.getElementById('emojiGrid');
+  var tabs = document.getElementById('emojiGroupTabs');
+  if (!grid) return;
+  if (tabs) {
+    if (currentEmojiTab === 'custom') {
+      var groups = ['全部'].concat(appData.settings.emojiGroups || []);
+      tabs.style.display = 'flex';
+      tabs.innerHTML = groups.map(function (g) {
+        return '<button class="emoji-group-chip' + (currentEmojiGroup === g ? ' on' : '') + '" onclick="setEmojiGroupFilter(\'' + g.replace(/'/g, '\\\'') + '\')">' + escapeHtml(g) + '</button>';
+      }).join('');
+    } else tabs.style.display = 'none';
+  }
+  if (currentEmojiTab === 'emoji') {
+    grid.innerHTML = defaultEmojis.map(function (emoji) { return '<div class="emoji-item" onclick="insertEmoji(\'' + emoji + '\')">' + emoji + '</div>'; }).join('');
+    return;
+  }
+  var list = [];
+  (appData.myEmojis || []).forEach(function (emoji, idx) {
+    var g = appData.myEmojiGroups[idx] || '默认';
+    if (currentEmojiGroup === '全部' || currentEmojiGroup === g) list.push({ emoji: emoji, idx: idx });
+  });
+  if (!list.length) {
+    grid.innerHTML = '<div class="empty-state" style="padding:20px;"><i class="fas fa-face-smile" style="font-size:32px;"></i><p>这个分组还没有表情</p></div>';
+  } else {
+    grid.innerHTML = list.map(function (x) {
+      return '<div class="emoji-item custom-emoji-item" onclick="sendEmoji(' + x.idx + ')"><img src="' + x.emoji + '" alt=""></div>';
+    }).join('');
+  }
+}
+function setEmojiGroupFilter(g) { currentEmojiGroup = g; renderEmojiPanel(); }
+function openEmojiGroupManager() {
+  ensureEmojiGroups();
+  window.currentModalId = showModal('表情包分组', '<div id="emojiGroupMgr"></div>', '<button class="btn btn-secondary" onclick="closeModal(window.currentModalId)">关闭</button>');
+  renderEmojiGroupManager();
+}
+function renderEmojiGroupManager() {
+  ensureEmojiGroups();
+  var box = document.getElementById('emojiGroupMgr');
+  if (!box) return;
+  var groups = appData.settings.emojiGroups || ['默认'];
+  var options = groups.map(function (g) { return '<option value="' + escapeHtml(g) + '">' + escapeHtml(g) + '</option>'; }).join('');
+  var rows = (appData.myEmojis || []).map(function (emoji, idx) {
+    var cur = appData.myEmojiGroups[idx] || '默认';
+    var opts = groups.map(function (g) { return '<option' + (g === cur ? ' selected' : '') + '>' + escapeHtml(g) + '</option>'; }).join('');
+    return '<div class="emoji-group-row"><img src="' + emoji + '" alt=""><select class="input" onchange="setEmojiGroup(' + idx + ',this.value)">' + opts + '</select></div>';
+  }).join('');
+  box.innerHTML = '<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;"><input class="input" id="newEmojiGroupName" placeholder="新分组名" style="flex:1;min-width:0;"><button class="btn btn-primary" onclick="addEmojiGroup()">新建</button></div>' +
+    (rows || '<div class="empty-state" style="padding:20px;"><p style="font-size:12px;">还没有自定义表情</p></div>');
+}
+function setEmojiGroup(idx, g) {
+  ensureEmojiGroups();
+  appData.myEmojiGroups[idx] = g;
+  saveData();
+  renderEmojiGroupManager();
+}
+function addEmojiGroup() {
+  var inp = document.getElementById('newEmojiGroupName');
+  var name = inp ? (inp.value || '').trim() : '';
+  if (!name) { showToast('写个分组名'); return; }
+  if ((appData.settings.emojiGroups || []).indexOf(name) >= 0) { showToast('分组已经有了'); return; }
+  appData.settings.emojiGroups.push(name);
+  saveData();
+  renderEmojiGroupManager();
+  showToast('分组已建');
+}
